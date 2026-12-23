@@ -43,17 +43,13 @@ void main() {
   }
 
   void addDetails() {
-    controller.playlist
-      ..setDetails(
-        '/m/01 Sudah.m4a',
+    controller.playlist.setDetails({
+      '/m/01 Sudah.m4a': (
         duration: 245,
         music: const MusicInfo(title: 'Sudah', artist: 'Ari', album: 'Hits'),
-      )
-      ..setDetails(
-        '/v/Movie.2020.mkv',
-        duration: 3600,
-        music: const MusicInfo(),
-      );
+      ),
+      '/v/Movie.2020.mkv': (duration: 3600, music: const MusicInfo()),
+    });
   }
 
   testWidgets('shows file names until the details are read', (tester) async {

@@ -28,6 +28,8 @@ Flutter UI (lib/ui)  ──>  PlayerController + PlaylistController (lib/player)
 - Durations and tags in the playlist are read in the background by a second mpv
   that only opens the files (`rust/src/probe.rs`). Streams are not opened before
   they are played.
+- The playlist is saved in `playlist.json` next to the settings and comes back on
+  the next start, without playing by itself.
 - On Linux, mpv renders with OpenGL ES in its own EGL context on the render
   thread. Each frame texture is shared with Flutter as an EGLImage and shown
   through a Flutter GL texture (irondash_texture), so frames never touch the

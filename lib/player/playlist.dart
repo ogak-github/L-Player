@@ -126,6 +126,25 @@ class PlaylistController extends ChangeNotifier {
     return added;
   }
 
+  /// Fills an empty playlist with what was saved. [current] is an index.
+  void restore(
+    Iterable<({String uri, List<String> subtitles})> items, {
+    int? current,
+    bool shuffle = false,
+  }) {
+    for (final (:uri, :subtitles) in items) {
+      _items.add(
+        MediaItem(id: _nextId++, uri: uri)..subtitles.addAll(subtitles),
+      );
+    }
+    if (current != null && current >= 0 && current < _items.length) {
+      _currentId = _items[current].id;
+    }
+    _shuffle = shuffle;
+    _newShuffleOrder();
+    notifyListeners();
+  }
+
   void remove(int id) {
     _items.removeWhere((item) => item.id == id);
     _shuffleOrder.remove(id);
@@ -156,14 +175,16 @@ class PlaylistController extends ChangeNotifier {
   set shuffle(bool value) {
     if (_shuffle == value) return;
     _shuffle = value;
-    if (value) {
-      // Keep the current item first so shuffling does not replay what was heard.
-      final rest = [for (final item in _items) item.id]
-        ..remove(_currentId)
-        ..shuffle(_random);
-      _shuffleOrder = [if (_currentId != null) _currentId!, ...rest];
-    }
+    if (value) _newShuffleOrder();
     notifyListeners();
+  }
+
+  void _newShuffleOrder() {
+    // Keep the current item first so shuffling does not replay what was heard.
+    final rest = [for (final item in _items) item.id]
+      ..remove(_currentId)
+      ..shuffle(_random);
+    _shuffleOrder = [if (_currentId != null) _currentId!, ...rest];
   }
 
   MediaItem? get nextItem => _step(1);
@@ -186,12 +207,17 @@ class PlaylistController extends ChangeNotifier {
   int get unknownDurations =>
       _items.where((item) => item.duration == null).length;
 
-  /// Fills in what was found out about every item playing [uri].
-  void setDetails(String uri, {required double duration, MusicInfo? music}) {
+  bool containsAnyOf(Set<String> uris) =>
+      _items.any((item) => uris.contains(item.uri));
+
+  /// Fills in what was found out about files, by their uri.
+  void setDetails(Map<String, ({double duration, MusicInfo? music})> details) {
     var changed = false;
-    for (final item in _items.where((item) => item.uri == uri)) {
-      if (duration > 0) item.duration = duration;
-      if (music != null) item.music = music;
+    for (final item in _items) {
+      final found = details[item.uri];
+      if (found == null) continue;
+      if (found.duration > 0) item.duration = found.duration;
+      item.music = found.music ?? item.music;
       changed = true;
     }
     if (changed) notifyListeners();

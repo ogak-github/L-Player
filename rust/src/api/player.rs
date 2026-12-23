@@ -187,9 +187,8 @@ pub(crate) fn read_music_info(mpv: *mut mpv_handle) -> MusicInfo {
 /// Reads duration and tags of local files without playing them. Files that
 /// can't be opened are left out.
 pub fn probe_media(paths: Vec<String>, sink: StreamSink<MediaDetails>) -> Result<()> {
-    crate::probe::probe(&paths, |details| {
-        let _ = sink.add(details);
-    })
+    // Fails once Dart stopped listening.
+    crate::probe::probe(&paths, |details| sink.add(details).is_ok())
 }
 
 /// Creates the player and its video texture. `engine_handle` comes from

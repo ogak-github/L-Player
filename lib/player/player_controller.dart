@@ -9,6 +9,7 @@ import 'package:irondash_engine_context/irondash_engine_context.dart';
 import '../src/rust/api/player.dart';
 import 'equalizer_controller.dart';
 import 'playlist.dart';
+import 'playlist_store.dart';
 import 'settings_store.dart';
 import 'visualizer_settings.dart';
 
@@ -38,12 +39,15 @@ class PlayerController extends ChangeNotifier {
     final player = await createPlayer(engineHandle: engineHandle);
     final controller = PlayerController._(player, await SettingsStore.load());
     await controller.equalizer.restore();
+    controller._playlistStore = await PlaylistStore.open(controller.playlist);
+    controller._probe(controller.playlist.items);
     return controller;
   }
 
   final LPlayer _player;
   late final StreamSubscription<PlayerEvent> _events;
   final playlist = PlaylistController();
+  PlaylistStore? _playlistStore;
   late final EqualizerController equalizer;
   late final VisualizerSettings visualizer;
 
@@ -98,7 +102,9 @@ class PlayerController extends ChangeNotifier {
         // Streams are not probed, their duration is known only now.
         final item = playlist.current;
         if (item != null && item.duration == null) {
-          playlist.setDetails(item.uri, duration: event.state.duration);
+          playlist.setDetails({
+            item.uri: (duration: event.state.duration, music: null),
+          });
         }
       case PlayerEventKind.stateChanged:
         break;
@@ -235,10 +241,7 @@ class PlayerController extends ChangeNotifier {
       paths.where((p) => isMedia(p) || looksLikeUrl(p)),
     );
 
-    _probe([
-      for (final item in added)
-        if (!item.isUrl) item.uri,
-    ]);
+    _probe(added);
 
     for (final subtitle in paths.where(isSubtitle)) {
       final item =
@@ -265,24 +268,39 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// Reads durations and tags in the background, one batch after another.
-  void _probe(List<String> paths) {
+  /// Reads durations and tags of [items] in the background, one batch after
+  /// another.
+  void _probe(Iterable<MediaItem> items) {
+    final paths = {
+      for (final item in items)
+        if (!item.isUrl) item.uri,
+    };
     if (paths.isEmpty) return;
     _probing = _probing.then((_) async {
-      if (_disposed) return;
+      // Updating the list for every single file would be slow for big lists.
+      final found = <String, ({double duration, MusicInfo? music})>{};
+      final sinceUpdate = Stopwatch()..start();
+      // Nobody is interested anymore once the files were removed.
+      bool wanted() => !_disposed && playlist.containsAnyOf(paths);
+      if (!wanted()) return;
       try {
-        await for (final details in probeMedia(paths: paths)) {
-          if (_disposed) return;
-          playlist.setDetails(
-            details.path,
+        await for (final details in probeMedia(paths: paths.toList())) {
+          found[details.path] = (
             duration: details.duration,
             music: details.music,
           );
+          if (sinceUpdate.elapsedMilliseconds < 100) continue;
+          // Leaving the loop also stops the reader.
+          if (!wanted()) return;
+          playlist.setDetails(found);
+          found.clear();
+          sinceUpdate.reset();
         }
       } catch (e) {
         // The playlist works without details.
         debugPrint('Cannot read media details: $e');
       }
+      if (!_disposed) playlist.setDetails(found);
     });
   }
 
@@ -373,6 +391,7 @@ class PlayerController extends ChangeNotifier {
     _musicMode.dispose();
     equalizer.dispose();
     visualizer.dispose();
+    _playlistStore?.dispose();
     playlist.dispose();
     _player.dispose();
     super.dispose();
