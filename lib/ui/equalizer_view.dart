@@ -42,30 +42,39 @@ class EqualizerView extends StatelessWidget {
                 children: [
                   SizedBox(
                     height: 32,
-                    child: Row(
-                      children: [
-                        const SizedBox(width: 8),
-                        Icon(
-                          Icons.equalizer_rounded,
-                          size: 18,
-                          color: colors.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 6),
-                        Text('Equalizer', style: theme.textTheme.labelLarge),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: _PresetMenu(equalizer: equalizer),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.equalizer_rounded,
+                            size: 18,
+                            color: colors.onSurfaceVariant,
                           ),
-                        ),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
+                          const SizedBox(width: 6),
+                          // The icon has to do when there is no room.
+                          if (constraints.maxWidth >= 290)
+                            Text(
+                              'Equalizer',
+                              style: theme.textTheme.labelLarge,
+                            ),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: _PresetMenu(equalizer: equalizer),
+                            ),
                           ),
-                          onPressed: equalizer.isFlat ? null : equalizer.reset,
-                          child: const Text('Reset'),
-                        ),
-                      ],
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: equalizer.isFlat
+                                ? null
+                                : equalizer.reset,
+                            child: const Text('Reset'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   Expanded(

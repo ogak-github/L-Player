@@ -83,7 +83,9 @@ class MusicView extends StatelessWidget {
     if (landscape && size.width >= 720 && size.height >= 400) {
       return _buildWide(size);
     }
-    if (size.height >= 640) return _buildTall(size);
+    if (size.height >= 640) {
+      return size.width >= 520 ? _buildHalf(size) : _buildTall(size);
+    }
     return _buildCompact(size);
   }
 
@@ -128,6 +130,52 @@ class MusicView extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// For windows on half of the screen: cover and tags on the left, lyrics next
+  /// to them, everything else below.
+  Widget _buildHalf(Size size) {
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: min(size.width * 0.36, _maxCover),
+                  child: Column(
+                    children: [
+                      // Gets smaller when the tags need the height.
+                      Flexible(
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: CoverArt(controller: controller),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _Tags(
+                        controller: controller,
+                        large: true,
+                        centered: true,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 20),
+                Expanded(child: _lyrics),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(height: size.height * 0.18, child: _visualizer),
+          const SizedBox(height: 16),
+          SizedBox(height: 190, child: _equalizer),
         ],
       ),
     );

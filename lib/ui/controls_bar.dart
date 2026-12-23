@@ -157,10 +157,13 @@ class _Buttons extends StatelessWidget {
   });
 
   /// Room needed to keep the core buttons exactly centered.
-  static const _centeredMinWidth = 1060.0;
+  static const _centeredMinWidth = 1120.0;
 
   /// Below this everything no longer fits on one line.
-  static const _singleLineMinWidth = 920.0;
+  static const _singleLineMinWidth = 980.0;
+
+  /// Below this the right helpers need more than one line.
+  static const _rightHelpersMinWidth = 400.0;
 
   final PlayerController controller;
   final FullscreenController fullscreen;
@@ -172,7 +175,18 @@ class _Buttons extends StatelessWidget {
   Widget build(BuildContext context) {
     final core = _core(context);
     final left = _Secondary(child: _leftHelpers(context));
-    final right = _Secondary(child: _rightHelpers(context));
+    final rightGroups = _rightHelpers(context);
+    final right = _Secondary(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (index, group) in rightGroups.indexed) ...[
+            if (index > 0) const _Separator(),
+            group,
+          ],
+        ],
+      ),
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -197,17 +211,28 @@ class _Buttons extends StatelessWidget {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            core,
+            _shrinkToFit(core),
             Wrap(
               alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
-              children: [left, right],
+              children: [
+                _shrinkToFit(left),
+                if (constraints.maxWidth >= _rightHelpersMinWidth)
+                  right
+                else
+                  for (final group in rightGroups)
+                    _shrinkToFit(_Secondary(child: group)),
+              ],
             ),
           ],
         );
       },
     );
   }
+
+  /// Last resort for windows narrower than a single group.
+  static Widget _shrinkToFit(Widget child) =>
+      FittedBox(fit: BoxFit.scaleDown, child: child);
 
   Widget _core(BuildContext context) {
     final state = this.state;
@@ -321,55 +346,60 @@ class _Buttons extends StatelessWidget {
     );
   }
 
-  /// Tracks, shuffle, volume and view toggles.
-  Widget _rightHelpers(BuildContext context) {
+  /// Tracks and shuffle, volume, view toggles.
+  List<Widget> _rightHelpers(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _AudioTrackMenu(controller: controller),
-        _SubtitleMenu(controller: controller, state: state),
-        IconButton(
-          tooltip: 'Shuffle',
-          isSelected: controller.playlist.shuffle,
-          icon: const Icon(Icons.shuffle_rounded),
-          selectedIcon: Icon(Icons.shuffle_on_rounded, color: colors.primary),
-          onPressed: controller.toggleShuffle,
-        ),
-        const _Separator(),
-        _VolumeControl(
-          controller: controller,
-          volume: state?.volume ?? 100,
-          muted: state?.muted ?? false,
-        ),
-        const _Separator(),
-        if (onTogglePlaylist != null)
+    return [
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _AudioTrackMenu(controller: controller),
+          _SubtitleMenu(controller: controller, state: state),
           IconButton(
-            tooltip: playlistVisible
-                ? 'Hide playlist (L)'
-                : 'Show playlist (L)',
-            isSelected: playlistVisible,
-            icon: const Icon(Icons.playlist_play_rounded),
-            selectedIcon: Icon(
-              Icons.playlist_play_rounded,
-              color: colors.primary,
+            tooltip: 'Shuffle',
+            isSelected: controller.playlist.shuffle,
+            icon: const Icon(Icons.shuffle_rounded),
+            selectedIcon: Icon(Icons.shuffle_on_rounded, color: colors.primary),
+            onPressed: controller.toggleShuffle,
+          ),
+        ],
+      ),
+      _VolumeControl(
+        controller: controller,
+        volume: state?.volume ?? 100,
+        muted: state?.muted ?? false,
+      ),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onTogglePlaylist != null)
+            IconButton(
+              tooltip: playlistVisible
+                  ? 'Hide playlist (L)'
+                  : 'Show playlist (L)',
+              isSelected: playlistVisible,
+              icon: const Icon(Icons.playlist_play_rounded),
+              selectedIcon: Icon(
+                Icons.playlist_play_rounded,
+                color: colors.primary,
+              ),
+              onPressed: onTogglePlaylist,
             ),
-            onPressed: onTogglePlaylist,
+          IconButton(
+            tooltip: fullscreen.isFullscreen
+                ? 'Exit fullscreen (Esc)'
+                : 'Fullscreen (F)',
+            icon: Icon(
+              fullscreen.isFullscreen
+                  ? Icons.fullscreen_exit_rounded
+                  : Icons.fullscreen_rounded,
+            ),
+            onPressed: fullscreen.toggle,
           ),
-        IconButton(
-          tooltip: fullscreen.isFullscreen
-              ? 'Exit fullscreen (Esc)'
-              : 'Fullscreen (F)',
-          icon: Icon(
-            fullscreen.isFullscreen
-                ? Icons.fullscreen_exit_rounded
-                : Icons.fullscreen_rounded,
-          ),
-          onPressed: fullscreen.toggle,
-        ),
-      ],
-    );
+        ],
+      ),
+    ];
   }
 }
 

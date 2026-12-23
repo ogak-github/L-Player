@@ -237,6 +237,8 @@ void main() {
       Size(720, 400),
       Size(420, 640),
       Size(420, 800),
+      Size(520, 640),
+      Size(604, 841),
       Size(800, 1200),
       Size(420, 420),
     ]) {
@@ -246,7 +248,19 @@ void main() {
         await pump(tester, size, synced);
         final cover = tester.getRect(find.byType(CoverArt));
         final view = tester.getRect(find.byType(LyricsView));
-        expect(view.top, greaterThanOrEqualTo(cover.bottom));
+        final half = size.width >= 520 && size.height > size.width;
+        if (half) {
+          // Tags below the cover, lyrics to the right of both.
+          final title = tester.getRect(
+            find.textContaining('A rather long song title'),
+          );
+          expect(title.top, greaterThanOrEqualTo(cover.bottom));
+          expect(view.left, greaterThan(cover.right));
+          expect(view.left, greaterThan(title.right));
+          expect(view.top, closeTo(cover.top, 1));
+        } else {
+          expect(view.top, greaterThanOrEqualTo(cover.bottom));
+        }
         expect(cover.height, inInclusiveRange(64, 240));
         expect(view.height, greaterThanOrEqualTo(40));
         if (size.width > size.height * 1.1) {
