@@ -79,6 +79,7 @@ pub(super) fn start(
             texture_id,
             thread,
             hwdec: "auto-safe",
+            gpu: true,
         }),
         Ok(Err(e)) => {
             let _ = thread.join();

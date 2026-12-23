@@ -26,8 +26,14 @@ Stream<MediaDetails> probeMedia({required List<String> paths}) =>
 
 /// Creates the player and its video texture. `engine_handle` comes from
 /// `EngineContext.instance.getEngineHandle()` on the Dart side.
-Future<LPlayer> createPlayer({required PlatformInt64 engineHandle}) =>
-    RustLib.instance.api.crateApiPlayerCreatePlayer(engineHandle: engineHandle);
+/// `software_rendering` skips the GPU, which is otherwise used when it works.
+Future<LPlayer> createPlayer({
+  required PlatformInt64 engineHandle,
+  required bool softwareRendering,
+}) => RustLib.instance.api.crateApiPlayerCreatePlayer(
+  engineHandle: engineHandle,
+  softwareRendering: softwareRendering,
+);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LPlayer>>
 abstract class LPlayer implements RustOpaqueInterface {
@@ -41,6 +47,12 @@ abstract class LPlayer implements RustOpaqueInterface {
 
   /// Stream of playback events. Emits the current state right away.
   Stream<PlayerEvent> events();
+
+  /// Whether video is rendered on the GPU, false for software rendering.
+  bool get gpuRendering;
+
+  /// Version of the loaded libmpv, e.g. "mpv 0.40.0".
+  String get mpvVersion;
 
   /// Plays a local file or URL, replacing whatever is playing now.
   /// `subtitles` are external subtitle files added once the file is loaded.

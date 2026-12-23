@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lplayer/player/equalizer_controller.dart';
 import 'package:lplayer/player/mini_player_controller.dart';
 import 'package:lplayer/player/settings_store.dart';
+import 'package:lplayer/player/title_bar.dart';
 import 'package:lplayer/src/rust/api/player.dart';
 import 'package:lplayer/ui/audio_levels_animation.dart';
 import 'package:lplayer/ui/mini_player_view.dart';
@@ -104,17 +105,28 @@ void main() {
       sent.add(call.arguments);
       return null;
     });
-    late final MiniPlayerController mini;
-    mini = MiniPlayerController(onToggleRequested: () => mini.toggle());
-    final done = Completer<void>();
-    unawaited(
-      messenger.handlePlatformMessage(
-        channel.name,
-        channel.codec.encodeMethodCall(const MethodCall('toggleMiniPlayer')),
-        (_) => done.complete(),
-      ),
+    final mini = MiniPlayerController();
+    var settingsOpened = 0;
+    final titleBar = TitleBar(
+      onToggleMiniPlayer: mini.toggle,
+      onOpenSettings: () => settingsOpened++,
     );
-    await done.future;
+    Future<void> click(String method) {
+      final done = Completer<void>();
+      unawaited(
+        messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(MethodCall(method)),
+          (_) => done.complete(),
+        ),
+      );
+      return done.future;
+    }
+
+    await click('openSettings');
+    expect(settingsOpened, 1);
+    expect(mini.active, isFalse);
+    await click('toggleMiniPlayer');
     expect(mini.active, isTrue);
     await mini.toggle();
     expect(sent, [true, false]);
@@ -123,6 +135,7 @@ void main() {
     fail = true;
     await mini.toggle();
     expect(mini.active, isFalse);
+    titleBar.dispose();
     mini.dispose();
   });
 }

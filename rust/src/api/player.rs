@@ -193,7 +193,8 @@ pub fn probe_media(paths: Vec<String>, sink: StreamSink<MediaDetails>) -> Result
 
 /// Creates the player and its video texture. `engine_handle` comes from
 /// `EngineContext.instance.getEngineHandle()` on the Dart side.
-pub fn create_player(engine_handle: i64) -> Result<LPlayer> {
+/// `software_rendering` skips the GPU, which is otherwise used when it works.
+pub fn create_player(engine_handle: i64, software_rendering: bool) -> Result<LPlayer> {
     let main_thread = RunLoop::sender_for_main_thread()
         .map_err(|e| anyhow!("main thread is not available: {e:?}"))?;
 
@@ -203,7 +204,8 @@ pub fn create_player(engine_handle: i64) -> Result<LPlayer> {
     });
     let mpv = Mpv::new()?;
     // `video` is stopped before `mpv` is destroyed, see `LPlayer::drop`.
-    let (mut video, hwdec) = VideoOutput::start(MpvHandle(mpv.0), engine_handle)?;
+    let (mut video, hwdec) =
+        VideoOutput::start(MpvHandle(mpv.0), engine_handle, software_rendering)?;
     if let Err(e) = mpv.set_option("hwdec", hwdec) {
         video.stop();
         return Err(e);
@@ -249,6 +251,18 @@ impl LPlayer {
     #[frb(sync, getter)]
     pub fn texture_id(&self) -> i64 {
         self.video.texture_id()
+    }
+
+    /// Whether video is rendered on the GPU, false for software rendering.
+    #[frb(sync, getter)]
+    pub fn gpu_rendering(&self) -> bool {
+        self.video.is_gpu()
+    }
+
+    /// Version of the loaded libmpv, e.g. "mpv 0.40.0".
+    #[frb(sync, getter)]
+    pub fn mpv_version(&self) -> String {
+        read_string(self.inner.mpv.0, "mpv-version").unwrap_or_else(|| "mpv (unknown)".into())
     }
 
     /// Stream of playback events. Emits the current state right away.

@@ -35,7 +35,8 @@ Flutter UI (lib/ui)  ──>  PlayerController + PlaylistController (lib/player)
   through a Flutter GL texture (irondash_texture), so frames never touch the
   CPU and hardware decoding can stay zero-copy (VA-API). EGL is loaded at
   runtime, no extra packages needed.
-- When the GPU path can't start (or with `LPLAYER_RENDERER=sw`), mpv's software
+- When the GPU path can't start (or Software is picked in the settings, or with
+  `LPLAYER_RENDERER=sw`, which wins over the settings), mpv's software
   render API draws into RGBA buffers shown through a pixel buffer texture. Big
   videos are downscaled to 1080p there to keep the copy cheap.
 
@@ -97,3 +98,4 @@ flutter_rust_bridge_codegen generate
 | Esc | Exit fullscreen |
 | L | Show / hide playlist |
 | M | Mini player on / off |
+| Ctrl+, or `?` | Settings, which also list these shortcuts |

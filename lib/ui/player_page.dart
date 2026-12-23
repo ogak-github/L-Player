@@ -5,12 +5,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../player/fullscreen_controller.dart';
+import '../player/keyboard_detector.dart';
 import '../player/mini_player_controller.dart';
 import '../player/player_controller.dart';
+import '../player/title_bar.dart';
 import 'controls_bar.dart';
 import 'fullscreen_view.dart';
 import 'mini_player_view.dart';
+import 'player_shortcut.dart';
 import 'playlist_panel.dart';
+import 'settings_dialog.dart';
 import 'video_view.dart';
 
 /// Creates the native player once, then shows [PlayerPage].
@@ -72,11 +76,14 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   final _playlistKey = GlobalKey<PlaylistPanelState>();
   final _fullscreen = FullscreenController();
-  late final _mini = MiniPlayerController(onToggleRequested: _toggleMini);
+  final _mini = MiniPlayerController();
+  final _hasKeyboard = KeyboardDetector();
+  late final TitleBar _titleBar;
   final _focusNode = FocusNode(debugLabel: 'player');
   late final StreamSubscription<String> _messages;
   var _dragging = false;
   var _showPlaylist = true;
+  var _settingsOpen = false;
 
   static const _playlistWidth = 340.0;
 
@@ -87,7 +94,23 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _toggleMini() {
-    if (!_fullscreen.isFullscreen) _mini.toggle();
+    // The settings don't fit into the mini player.
+    if (!_fullscreen.isFullscreen && !_settingsOpen) _mini.toggle();
+  }
+
+  Future<void> _openSettings() async {
+    // The title bar can still be clicked while the dialog is open.
+    if (_settingsOpen || _mini.active) return;
+    _settingsOpen = true;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => SettingsDialog(
+        controller: _controller,
+        shortcuts: _shortcuts,
+        hasKeyboard: _hasKeyboard,
+      ),
+    );
+    _settingsOpen = false;
   }
 
   PlayerController get _controller => widget.controller;
@@ -95,6 +118,10 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void initState() {
     super.initState();
+    _titleBar = TitleBar(
+      onToggleMiniPlayer: _toggleMini,
+      onOpenSettings: _openSettings,
+    );
     // The fullscreen button moves in the tree and loses focus, keep keyboard
     // shortcuts (Esc in particular) working by refocusing the page.
     _fullscreen.addListener(_focusNode.requestFocus);
@@ -109,6 +136,8 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void dispose() {
     _messages.cancel();
+    _titleBar.dispose();
+    _hasKeyboard.dispose();
     _fullscreen.dispose();
     _mini.dispose();
     _focusNode.dispose();
@@ -129,25 +158,105 @@ class _PlayerPageState extends State<PlayerPage> {
     _controller.setVolume((volume + delta).clamp(0.0, 100.0));
   }
 
-  Map<ShortcutActivator, VoidCallback> get _shortcuts => {
-    const SingleActivator(LogicalKeyboardKey.space): _controller.playPause,
-    const SingleActivator(LogicalKeyboardKey.arrowRight):
-        _controller.seekForward,
-    const SingleActivator(LogicalKeyboardKey.arrowLeft):
-        _controller.seekBackward,
-    const SingleActivator(LogicalKeyboardKey.arrowUp): () => _changeVolume(5),
-    const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-        _changeVolume(-5),
-    const SingleActivator(LogicalKeyboardKey.keyN): _controller.next,
-    const SingleActivator(LogicalKeyboardKey.keyP): _controller.previous,
-    const SingleActivator(LogicalKeyboardKey.keyS): _controller.toggleSubtitles,
-    const SingleActivator(LogicalKeyboardKey.keyF): _toggleFullscreen,
-    const SingleActivator(LogicalKeyboardKey.keyM): _toggleMini,
-    const SingleActivator(LogicalKeyboardKey.escape): _fullscreen.exit,
-    const SingleActivator(LogicalKeyboardKey.keyL): _togglePlaylist,
-    const SingleActivator(LogicalKeyboardKey.bracketLeft): _controller.slower,
-    const SingleActivator(LogicalKeyboardKey.bracketRight): _controller.faster,
-  };
+  /// Also listed in the settings, in this order.
+  List<PlayerShortcut> get _shortcuts => [
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.space),
+      'Space',
+      'Play / pause',
+      _controller.playPause,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.arrowRight),
+      '→',
+      'Seek forward',
+      _controller.seekForward,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.arrowLeft),
+      '←',
+      'Seek back',
+      _controller.seekBackward,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.arrowUp),
+      '↑',
+      'Volume up',
+      () => _changeVolume(5),
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.arrowDown),
+      '↓',
+      'Volume down',
+      () => _changeVolume(-5),
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.bracketRight),
+      ']',
+      'Faster',
+      _controller.faster,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.bracketLeft),
+      '[',
+      'Slower',
+      _controller.slower,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.keyN),
+      'N',
+      'Next',
+      _controller.next,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.keyP),
+      'P',
+      'Previous',
+      _controller.previous,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.keyS),
+      'S',
+      'Subtitles on / off',
+      _controller.toggleSubtitles,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.keyF),
+      'F',
+      'Fullscreen on / off',
+      _toggleFullscreen,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.escape),
+      'Esc',
+      'Exit fullscreen',
+      _fullscreen.exit,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.keyL),
+      'L',
+      'Show / hide playlist',
+      _togglePlaylist,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.keyM),
+      'M',
+      'Mini player on / off',
+      _toggleMini,
+    ),
+    PlayerShortcut(
+      const SingleActivator(LogicalKeyboardKey.comma, control: true),
+      'Ctrl+,',
+      'Settings',
+      _openSettings,
+    ),
+    PlayerShortcut(
+      const CharacterActivator('?'),
+      '?',
+      'Show this list',
+      _openSettings,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -161,7 +270,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final playlist = PlaylistPanel(key: _playlistKey, controller: _controller);
 
     return CallbackShortcuts(
-      bindings: _shortcuts,
+      bindings: {for (final s in _shortcuts) s.activator: s.action},
       child: Focus(
         focusNode: _focusNode,
         autofocus: true,

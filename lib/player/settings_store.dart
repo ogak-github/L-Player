@@ -22,6 +22,7 @@ class SettingsStore {
   static const _wavePaletteKey = 'wavePalette';
   static const _onlineLyricsKey = 'onlineLyrics';
   static const _lyricsDelaysKey = 'lyricsDelays';
+  static const _softwareRenderingKey = 'softwareRendering';
 
   /// Saved gains in dB, null when there are none for exactly [bands] bands.
   List<double>? equalizer(int bands) => _gains(_equalizerKey, bands);
@@ -62,6 +63,14 @@ class SettingsStore {
 
   Future<void> saveOnlineLyrics(bool value) {
     _values[_onlineLyricsKey] = value;
+    return _file.save();
+  }
+
+  /// Whether video is rendered without the GPU, read when the app starts.
+  bool get softwareRendering => _values[_softwareRenderingKey] == true;
+
+  Future<void> saveSoftwareRendering(bool value) {
+    _values[_softwareRenderingKey] = value;
     return _file.save();
   }
 

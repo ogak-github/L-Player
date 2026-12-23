@@ -12,7 +12,7 @@ struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
 
-  // Talks to MiniPlayerController on the Dart side.
+  // Talks to MiniPlayerController and TitleBar on the Dart side.
   FlMethodChannel* window_channel;
   GtkWindow* window;
   FlView* view;
@@ -62,12 +62,41 @@ static void window_method_cb(FlMethodChannel* channel,
   fl_method_call_respond(method_call, response, nullptr);
 }
 
+static void invoke_window_method(MyApplication* self, const gchar* method) {
+  if (self->window_channel != nullptr) {
+    fl_method_channel_invoke_method(self->window_channel, method, nullptr,
+                                    nullptr, nullptr, nullptr);
+  }
+}
+
 // Called when the mini player button in the title bar is clicked.
 static void mini_button_cb(MyApplication* self) {
-  if (self->window_channel != nullptr) {
-    fl_method_channel_invoke_method(self->window_channel, "toggleMiniPlayer",
-                                    nullptr, nullptr, nullptr, nullptr);
-  }
+  invoke_window_method(self, "toggleMiniPlayer");
+}
+
+// Called when the settings button in the title bar is clicked.
+static void settings_button_cb(MyApplication* self) {
+  invoke_window_method(self, "openSettings");
+}
+
+// Adds a button next to minimize, maximize and close. Later ones end up
+// further away from them.
+static void add_title_button(GtkHeaderBar* header_bar,
+                             const gchar* icon_name,
+                             const gchar* tooltip,
+                             GCallback clicked_cb,
+                             MyApplication* self) {
+  GtkWidget* button =
+      gtk_button_new_from_icon_name(icon_name, GTK_ICON_SIZE_MENU);
+  gtk_widget_set_tooltip_text(button, tooltip);
+  gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
+  // Keyboard shortcuts only work while the Flutter view has the focus.
+  gtk_widget_set_can_focus(button, FALSE);
+  gtk_style_context_add_class(gtk_widget_get_style_context(button),
+                              "titlebutton");
+  g_signal_connect_swapped(button, "clicked", clicked_cb, self);
+  gtk_widget_show(button);
+  gtk_header_bar_pack_end(header_bar, button);
 }
 
 static void window_destroy_cb(MyApplication* self) {
@@ -107,19 +136,10 @@ static void my_application_activate(GApplication* application) {
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
-    // Sits right next to minimize, maximize and close.
-    GtkWidget* mini_button = gtk_button_new_from_icon_name(
-        "view-restore-symbolic", GTK_ICON_SIZE_MENU);
-    gtk_widget_set_tooltip_text(mini_button, "Mini player (M)");
-    gtk_widget_set_valign(mini_button, GTK_ALIGN_CENTER);
-    // Keyboard shortcuts only work while the Flutter view has the focus.
-    gtk_widget_set_can_focus(mini_button, FALSE);
-    gtk_style_context_add_class(gtk_widget_get_style_context(mini_button),
-                                "titlebutton");
-    g_signal_connect_swapped(mini_button, "clicked",
-                             G_CALLBACK(mini_button_cb), self);
-    gtk_widget_show(mini_button);
-    gtk_header_bar_pack_end(header_bar, mini_button);
+    add_title_button(header_bar, "view-restore-symbolic", "Mini player (M)",
+                     G_CALLBACK(mini_button_cb), self);
+    add_title_button(header_bar, "emblem-system-symbolic", "Settings (Ctrl+,)",
+                     G_CALLBACK(settings_button_cb), self);
   } else {
     gtk_window_set_title(window, "lplayer");
   }

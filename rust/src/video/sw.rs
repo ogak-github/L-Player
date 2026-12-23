@@ -54,6 +54,7 @@ pub(super) fn start(
         texture_id,
         thread,
         hwdec: "auto-copy",
+        gpu: false,
     })
 }
 

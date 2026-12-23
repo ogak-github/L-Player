@@ -12,6 +12,7 @@ import 'json_file.dart';
 import 'lyrics_controller.dart';
 import 'playlist.dart';
 import 'playlist_store.dart';
+import 'rendering_settings.dart';
 import 'settings_store.dart';
 import 'visualizer_settings.dart';
 
@@ -32,6 +33,7 @@ class PlayerController extends ChangeNotifier {
       apply: (gains) => _run(() => _player.setEqualizer(gains: gains)),
     );
     visualizer = VisualizerSettings(settings);
+    rendering = RenderingSettings(settings, gpuActive: _player.gpuRendering);
     final folder = JsonFile.appFolder();
     lyrics = LyricsController(
       settings,
@@ -43,8 +45,12 @@ class PlayerController extends ChangeNotifier {
 
   static Future<PlayerController> create() async {
     final engineHandle = await EngineContext.instance.getEngineHandle();
-    final player = await createPlayer(engineHandle: engineHandle);
-    final controller = PlayerController._(player, await SettingsStore.load());
+    final settings = await SettingsStore.load();
+    final player = await createPlayer(
+      engineHandle: engineHandle,
+      softwareRendering: settings.softwareRendering,
+    );
+    final controller = PlayerController._(player, settings);
     await controller.equalizer.restore();
     controller._playlistStore = await PlaylistStore.open(controller.playlist);
     controller._probe(controller.playlist.items);
@@ -58,6 +64,7 @@ class PlayerController extends ChangeNotifier {
   late final EqualizerController equalizer;
   late final VisualizerSettings visualizer;
   late final LyricsController lyrics;
+  late final RenderingSettings rendering;
 
   /// Loudness per frequency band while music plays, for the visualizer.
   late final Stream<AudioLevels> audioLevels = _player
@@ -86,6 +93,9 @@ class PlayerController extends ChangeNotifier {
   Stream<String> get messages => _messages.stream;
 
   int get textureId => _player.textureId;
+
+  /// Version of the loaded libmpv, e.g. "mpv 0.40.0".
+  String get mpvVersion => _player.mpvVersion;
 
   double _seekStep = seekSteps.first;
   double get seekStep => _seekStep;
@@ -407,6 +417,7 @@ class PlayerController extends ChangeNotifier {
     equalizer.dispose();
     visualizer.dispose();
     lyrics.dispose();
+    rendering.dispose();
     _playlistStore?.dispose();
     playlist.dispose();
     _player.dispose();

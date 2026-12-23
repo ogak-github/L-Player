@@ -2,7 +2,8 @@
 //!
 //! Linux renders on the GPU (OpenGL ES through EGL, see [`gl`]). Everything
 //! else, and Linux setups where the GPU path can't start, use the software
-//! renderer in [`sw`]. Set `LPLAYER_RENDERER=sw` to force software rendering.
+//! renderer in [`sw`]. The user can pick software rendering in the settings, and
+//! `LPLAYER_RENDERER=sw` forces it no matter what the settings say.
 
 #[cfg(target_os = "linux")]
 mod egl;
@@ -92,11 +93,14 @@ struct Backend {
     thread: JoinHandle<()>,
     /// `hwdec` mode that fits the renderer.
     hwdec: &'static str,
+    /// Whether frames are rendered on the GPU.
+    gpu: bool,
 }
 
 pub(crate) struct VideoOutput {
     shared: Arc<VideoShared>,
     texture_id: i64,
+    gpu: bool,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -104,12 +108,17 @@ impl VideoOutput {
     /// Creates the Flutter texture and starts the render thread. Has to run
     /// before the first file is loaded, mpv can't show video without a render
     /// context. Returns the `hwdec` mode to set on mpv.
-    pub(crate) fn start(mpv: MpvHandle, engine_handle: i64) -> Result<(Self, &'static str)> {
+    pub(crate) fn start(
+        mpv: MpvHandle,
+        engine_handle: i64,
+        software: bool,
+    ) -> Result<(Self, &'static str)> {
         let shared = VideoShared::new();
-        let backend = start_backend(mpv, engine_handle, &shared)?;
+        let backend = start_backend(mpv, engine_handle, software, &shared)?;
         let output = Self {
             shared,
             texture_id: backend.texture_id,
+            gpu: backend.gpu,
             thread: Some(backend.thread),
         };
         Ok((output, backend.hwdec))
@@ -117,6 +126,10 @@ impl VideoOutput {
 
     pub(crate) fn texture_id(&self) -> i64 {
         self.texture_id
+    }
+
+    pub(crate) fn is_gpu(&self) -> bool {
+        self.gpu
     }
 
     pub(crate) fn shared(&self) -> Arc<VideoShared> {
@@ -142,9 +155,15 @@ impl Drop for VideoOutput {
     }
 }
 
-fn start_backend(mpv: MpvHandle, engine_handle: i64, shared: &Arc<VideoShared>) -> Result<Backend> {
+#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+fn start_backend(
+    mpv: MpvHandle,
+    engine_handle: i64,
+    software: bool,
+    shared: &Arc<VideoShared>,
+) -> Result<Backend> {
     #[cfg(target_os = "linux")]
-    if std::env::var("LPLAYER_RENDERER").as_deref() != Ok("sw") {
+    if !software && std::env::var("LPLAYER_RENDERER").as_deref() != Ok("sw") {
         match gl::start(mpv, engine_handle, shared.clone()) {
             Ok(backend) => return Ok(backend),
             Err(e) => eprintln!("lplayer: GPU rendering unavailable, using software: {e:#}"),

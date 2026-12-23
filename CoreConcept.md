@@ -25,3 +25,7 @@ Features:
 15. Lirik di bawah cover art, jalan mengikuti lagu:
     - Diambil dari file `.lrc` di sebelah lagu, simpanan sebelumnya, atau online dari LRCLIB (bisa dimatikan).
     - Klik baris untuk lompat ke bagian itu, waktunya bisa digeser per 0,5 detik.
+16. Settings, dibuka dari ikon di title bar (Linux) atau `Ctrl+,`:
+    - Rendering engine: Auto (GPU, pindah ke CPU kalau gagal) atau Software, berlaku setelah app dibuka ulang.
+    - Daftar shortcut keyboard, tidak tampil di HP/tablet yang tidak pakai keyboard.
+    - About: versi app, mpv, dan engine yang aktif, bisa di-copy untuk laporan bug.

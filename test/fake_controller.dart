@@ -5,18 +5,27 @@ import 'package:lplayer/player/equalizer_controller.dart';
 import 'package:lplayer/player/lyrics_controller.dart';
 import 'package:lplayer/player/player_controller.dart';
 import 'package:lplayer/player/playlist.dart';
+import 'package:lplayer/player/rendering_settings.dart';
 import 'package:lplayer/player/settings_store.dart';
 import 'package:lplayer/player/visualizer_settings.dart';
 import 'package:lplayer/src/rust/api/player.dart';
 
 /// Only what the music and mini player views use, the real one needs the native library.
 class FakeController implements PlayerController {
-  FakeController(this.equalizer);
+  FakeController(this.equalizer, {RenderingSettings? rendering})
+    : rendering =
+          rendering ??
+          RenderingSettings(SettingsStore.inMemory(), gpuActive: true);
 
   @override
   final EqualizerController equalizer;
   @override
   final visualizer = VisualizerSettings(SettingsStore.inMemory());
+
+  @override
+  final RenderingSettings rendering;
+  @override
+  String get mpvVersion => 'mpv 0.40.0';
 
   /// What the online search finds.
   FoundLyrics? found;
@@ -40,6 +49,15 @@ class FakeController implements PlayerController {
 
   @override
   final musicMode = ValueNotifier(true);
+
+  @override
+  List<MediaTrack> get subtitleTracks => const [];
+  @override
+  double seekStep = seekSteps.first;
+  @override
+  void addListener(VoidCallback listener) {}
+  @override
+  void removeListener(VoidCallback listener) {}
 
   /// Names of the actions the UI called.
   final calls = <String>[];
