@@ -10,6 +10,7 @@ import '../src/rust/api/player.dart';
 import 'equalizer_controller.dart';
 import 'playlist.dart';
 import 'settings_store.dart';
+import 'visualizer_settings.dart';
 
 const seekSteps = [10.0, 5.0, 2.0, 1.0, 0.5];
 const speedSteps = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 4.0];
@@ -27,6 +28,7 @@ class PlayerController extends ChangeNotifier {
       settings: settings,
       apply: (gains) => _run(() => _player.setEqualizer(gains: gains)),
     );
+    visualizer = VisualizerSettings(settings);
     _events = _player.events().listen(_onEvent);
     playlist.addListener(_updateMusicMode);
   }
@@ -43,6 +45,7 @@ class PlayerController extends ChangeNotifier {
   late final StreamSubscription<PlayerEvent> _events;
   final playlist = PlaylistController();
   late final EqualizerController equalizer;
+  late final VisualizerSettings visualizer;
 
   /// Loudness per frequency band while music plays, for the visualizer.
   late final Stream<AudioLevels> audioLevels = _player
@@ -369,6 +372,7 @@ class PlayerController extends ChangeNotifier {
     state.dispose();
     _musicMode.dispose();
     equalizer.dispose();
+    visualizer.dispose();
     playlist.dispose();
     _player.dispose();
     super.dispose();

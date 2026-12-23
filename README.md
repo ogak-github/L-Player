@@ -38,13 +38,14 @@ Flutter UI (lib/ui)  ──>  PlayerController + PlaylistController (lib/player)
   videos are downscaled to 1080p there to keep the copy cheap.
 
 - Audio files get a music view instead of the video: cover art (embedded, or
-  `cover.jpg` and friends next to the file), tags, spectrum bars and a 10 band
-  equalizer with presets. mpv treats covers as video, so they use the same texture.
+  `cover.jpg` and friends next to the file), tags, a visualizer with several
+  styles and palettes (`lib/ui/wave_painter.dart`) and a 10 band equalizer with
+  presets. mpv treats covers as video, so they use the same texture.
 - Equalizer and bars are one ffmpeg filter graph inside mpv
   (`rust/src/music.rs`), only active for music. The bars show the real audio:
   a side branch measures 24 frequency bands and prints them with timestamps into
   a pipe, and the UI shows them when that moment is audible.
-- Equalizer gains are saved in `~/.config/lplayer/settings.json`
+- Equalizer gains and the look of the visualizer are saved in `~/.config/lplayer/settings.json`
   (`~/Library/Application Support` on macOS, `%APPDATA%` on Windows).
 
 - The mini player (button in the title bar) is the same window made small and

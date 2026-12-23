@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:lplayer/player/equalizer_controller.dart';
 import 'package:lplayer/player/player_controller.dart';
 import 'package:lplayer/player/playlist.dart';
+import 'package:lplayer/player/settings_store.dart';
+import 'package:lplayer/player/visualizer_settings.dart';
 import 'package:lplayer/src/rust/api/player.dart';
 
 /// Only what the music and mini player views use, the real one needs the native library.
@@ -12,6 +14,8 @@ class FakeController implements PlayerController {
 
   @override
   final EqualizerController equalizer;
+  @override
+  final visualizer = VisualizerSettings(SettingsStore.inMemory());
   @override
   final playlist = PlaylistController();
   @override

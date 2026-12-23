@@ -21,6 +21,8 @@ class SettingsStore {
 
   static const _equalizerKey = 'equalizer';
   static const _customEqualizerKey = 'equalizerCustom';
+  static const _waveStyleKey = 'waveStyle';
+  static const _wavePaletteKey = 'wavePalette';
 
   /// Never fails: a missing or broken file means default settings.
   static Future<SettingsStore> load() async {
@@ -74,6 +76,20 @@ class SettingsStore {
   Future<void> saveEqualizer(List<double> gains, {List<double>? custom}) {
     _values[_equalizerKey] = gains;
     if (custom != null) _values[_customEqualizerKey] = custom;
+    return _write();
+  }
+
+  String? get waveStyle => _string(_waveStyleKey);
+  String? get wavePalette => _string(_wavePaletteKey);
+
+  String? _string(String key) {
+    final value = _values[key];
+    return value is String ? value : null;
+  }
+
+  Future<void> saveWave({required String style, required String palette}) {
+    _values[_waveStyleKey] = style;
+    _values[_wavePaletteKey] = palette;
     return _write();
   }
 
