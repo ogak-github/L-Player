@@ -29,8 +29,8 @@ class AudioLevelsAnimation extends StatefulWidget {
 class _AudioLevelsAnimationState extends State<AudioLevelsAnimation>
     with SingleTickerProviderStateMixin {
   /// How fast bars rise and fall, per second.
-  static const _attack = 28.0;
-  static const _release = 7.0;
+  static const _attack = 45.0;
+  static const _release = 12.0;
 
   /// More queued frames than this means something is off (normal is ~15).
   static const _maxQueued = 200;
@@ -132,21 +132,53 @@ class _AudioLevelsAnimationState extends State<AudioLevelsAnimation>
       RepaintBoundary(child: widget.builder(context, _levels));
 }
 
-/// Smoothed levels of the bands, repaints the bars on every change.
+/// Smoothed levels of the bands, repaints the bars on every change. Also keeps
+/// what painters need for motion of their own: a clock, peaks and the past.
 class SmoothedLevels extends ChangeNotifier {
+  /// How far [before] can look back, in seconds.
+  static const _memory = 0.5;
+
+  /// How fast peaks speed up while falling, per second squared.
+  static const _gravity = 1.6;
+
   List<double> values = const [];
 
+  /// Drives sideways motion. Almost stands still while the music is quiet, and
+  /// every beat gives it a push.
+  double get time => _time;
+  double _time = 0;
+
+  double _clock = 0;
+  final _past = ListQueue<(double, List<double>)>();
+  List<double> _peaks = const [];
+  List<double> _fallSpeeds = const [];
+
   /// Level at [x] from 0 (bass) to 1 (treble), blends neighbouring bands.
-  double at(double x) {
+  double at(double x) => blend(values, x);
+
+  /// Highest recent level at [x], falls down slower than the level itself.
+  double peakAt(double x) => max(at(x), blend(_peaks, x));
+
+  /// The [values] from [seconds] ago, or the oldest ones known.
+  List<double> before(double seconds) {
+    var result = _past.isEmpty ? values : _past.first.$2;
+    for (final (clock, levels) in _past) {
+      if (clock > _clock - seconds) break;
+      result = levels;
+    }
+    return result;
+  }
+
+  static double blend(List<double> values, double x) {
     if (values.isEmpty) return 0;
-    final position = x * (values.length - 1);
+    final position = x.clamp(0.0, 1.0) * (values.length - 1);
     final index = position.floor();
     final next = min(index + 1, values.length - 1);
     return values[index] + (values[next] - values[index]) * (position - index);
   }
 
   /// Moves the levels towards [target] (empty means silence) and returns the
-  /// loudest one.
+  /// loudest one, including peaks that are still falling.
   double advance(
     double seconds,
     List<double> target, {
@@ -156,12 +188,37 @@ class SmoothedLevels extends ChangeNotifier {
     if (values.length != target.length && target.isNotEmpty) {
       values = List.filled(target.length, 0.0);
     }
+    if (_peaks.length != values.length) {
+      _peaks = List.of(values);
+      _fallSpeeds = List.filled(values.length, 0.0);
+      _past.clear();
+    }
     var loudest = 0.0;
+    var sum = 0.0;
+    var rise = 0.0;
     for (var i = 0; i < values.length; i++) {
       final goal = target.isEmpty ? 0.0 : target[i];
       final rate = goal > values[i] ? attack : release;
-      values[i] += (goal - values[i]) * (1 - exp(-rate * seconds));
-      loudest = max(loudest, values[i]);
+      final change = (goal - values[i]) * (1 - exp(-rate * seconds));
+      values[i] += change;
+      rise += max(0, change);
+      sum += values[i];
+      _fallSpeeds[i] += _gravity * seconds;
+      _peaks[i] -= _fallSpeeds[i] * seconds;
+      if (_peaks[i] <= values[i]) {
+        _peaks[i] = values[i];
+        _fallSpeeds[i] = 0;
+      }
+      loudest = max(loudest, _peaks[i]);
+    }
+    _clock += seconds;
+    if (values.isNotEmpty) {
+      _time +=
+          seconds * (0.1 + sum / values.length) + 0.4 * rise / values.length;
+      _past.add((_clock, List.of(values)));
+      while (_past.first.$1 < _clock - _memory) {
+        _past.removeFirst();
+      }
     }
     notifyListeners();
     return loudest;

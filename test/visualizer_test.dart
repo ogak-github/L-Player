@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lplayer/player/equalizer_controller.dart';
@@ -12,14 +13,24 @@ import 'package:lplayer/ui/wave_painter.dart';
 
 import 'fake_controller.dart';
 
-/// Height of what [style] draws, and whether anything is outside of its area.
-Future<(int, bool)> _draw(WaveStyle style, double level) async {
+/// Height of what [style] draws, whether anything is outside of its area, and
+/// the pixels. The music stays at [level] for [seconds] before drawing.
+Future<(int, bool, Uint8List)> _draw(
+  WaveStyle style,
+  double level, {
+  double seconds = 0,
+}) async {
+  final values = List.filled(24, level);
+  final levels = SmoothedLevels()..values = values;
+  for (var left = seconds; left > 0; left -= 0.05) {
+    levels.advance(0.05, values, attack: 28, release: 7);
+  }
   const size = Size(300, 80);
   const margin = 10.0;
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder)..translate(margin, margin);
   WavePainter(
-    levels: SmoothedLevels()..values = List.filled(24, level),
+    levels: levels,
     style: style,
     palette: WavePalette.rainbow,
     themeColor: Colors.blue,
@@ -40,7 +51,7 @@ Future<(int, bool)> _draw(WaveStyle style, double level) async {
       if (x < margin - 2 || x > margin + size.width + 1) outside = true;
     }
   }
-  return (bottom - top + 1, outside);
+  return (bottom - top + 1, outside, data.buffer.asUint8List());
 }
 
 void main() {
@@ -49,14 +60,61 @@ void main() {
       tester,
     ) async {
       await tester.runAsync(() async {
-        final (quiet, _) = await _draw(style, 0);
-        final (loud, outside) = await _draw(style, 1);
+        final (quiet, _, _) = await _draw(style, 0);
+        final (loud, outside, _) = await _draw(style, 1);
         expect(quiet, greaterThan(0), reason: 'visible while silent');
         expect(loud, greaterThan(quiet * 1.4));
         expect(outside, isFalse);
       });
     });
   }
+
+  // These only go up and down, everything else also moves in its own way.
+  const upAndDown = {WaveStyle.bars, WaveStyle.pixels};
+  for (final style in WaveStyle.values) {
+    testWidgets('${style.label} moves while the level stays the same', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        final (_, _, before) = await _draw(style, 0.7);
+        for (final seconds in const [0.3, 0.8, 1.7, 4.1]) {
+          final (_, _, after) = await _draw(style, 0.7, seconds: seconds);
+          expect(listEquals(before, after), upAndDown.contains(style));
+          final (_, outside, _) = await _draw(style, 1, seconds: seconds);
+          expect(outside, isFalse, reason: 'after $seconds s');
+        }
+      });
+    });
+  }
+
+  test('peaks stay up for a moment and then fall', () {
+    final levels = SmoothedLevels();
+    void run(double seconds, double level) {
+      for (var left = seconds; left > 0; left -= 0.02) {
+        levels.advance(0.02, [level, level], attack: 28, release: 7);
+      }
+    }
+
+    run(1, 1);
+    run(0.4, 0);
+    expect(levels.peakAt(0.5), greaterThan(levels.at(0.5) + 0.3));
+    run(2, 0);
+    expect(levels.peakAt(0.5), lessThan(0.01));
+  });
+
+  test('remembers what the levels were a moment ago', () {
+    final levels = SmoothedLevels();
+    expect(levels.before(0.2), isEmpty);
+    for (var i = 0; i < 20; i++) {
+      levels.advance(0.02, const [1, 1], attack: 28, release: 7);
+    }
+    final loud = levels.at(0.5);
+    for (var i = 0; i < 10; i++) {
+      levels.advance(0.02, const [0, 0], attack: 28, release: 7);
+    }
+    expect(levels.before(0.2).first, closeTo(loud, 0.15));
+    expect(levels.at(0.5), lessThan(loud * 0.5));
+  });
 
   for (final size in const [Size(360, 330), Size(940, 590)]) {
     testWidgets('picking style and colors at $size', (tester) async {

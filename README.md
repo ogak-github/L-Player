@@ -39,7 +39,8 @@ Flutter UI (lib/ui)  ──>  PlayerController + PlaylistController (lib/player)
 
 - Audio files get a music view instead of the video: cover art (embedded, or
   `cover.jpg` and friends next to the file), tags, a visualizer with several
-  styles and palettes (`lib/ui/wave_painter.dart`) and a 10 band equalizer with
+  styles, each with its own motion, and palettes (`lib/ui/wave_painter.dart`)
+  and a 10 band equalizer with
   presets. mpv treats covers as video, so they use the same texture.
 - Equalizer and bars are one ffmpeg filter graph inside mpv
   (`rust/src/music.rs`), only active for music. The bars show the real audio:
