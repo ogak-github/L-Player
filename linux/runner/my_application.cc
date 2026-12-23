@@ -16,6 +16,11 @@ struct _MyApplication {
   FlMethodChannel* window_channel;
   GtkWindow* window;
   FlView* view;
+  // Keeps the engine alive until the main loop has ended. Flutter's task runner
+  // can lose track of its timers when other threads post tasks, which happens
+  // all the time while music plays. Such a timer crashes the app when it fires
+  // after the engine was destroyed together with the window.
+  FlEngine* engine;
   MiniWindow mini_window;
 };
 
@@ -140,6 +145,7 @@ static void my_application_activate(GApplication* application) {
 
   self->window = window;
   self->view = view;
+  g_set_object(&self->engine, fl_view_get_engine(view));
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   self->window_channel = fl_method_channel_new(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)),
@@ -211,6 +217,8 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->window_channel);
+  // The main loop is over here, so no timer can fire anymore.
+  g_clear_object(&self->engine);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
