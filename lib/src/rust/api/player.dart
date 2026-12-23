@@ -7,9 +7,17 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `apply_property`, `command`, `emit`, `event_loop`, `get_string`, `new`, `prop_double`, `prop_flag`, `prop_int64`, `prop_string`, `refresh_tracks`, `set_double`, `set_flag`, `set_option`, `set_string`, `track_value`
+// These functions are ignored because they are not marked as `pub`: `apply_property`, `command`, `detect_music`, `emit`, `event_loop`, `get_string`, `levels_fd`, `new`, `prepare_filters`, `prop_double`, `prop_flag`, `prop_int64`, `prop_string`, `read_music_info`, `refresh_music`, `refresh_tracks`, `set_double`, `set_equalizer`, `set_flag`, `set_option`, `set_string`, `start_levels_thread`, `sync_equalizer`, `track_value`, `write_filters`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `Mpv`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `drop`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `drop`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+/// Center frequencies of the equalizer bands in Hz.
+Float64List equalizerFrequencies() =>
+    RustLib.instance.api.crateApiPlayerEqualizerFrequencies();
+
+/// Largest boost or cut of an equalizer band in dB.
+double equalizerMaxGain() =>
+    RustLib.instance.api.crateApiPlayerEqualizerMaxGain();
 
 /// Creates the player and its video texture. `engine_handle` comes from
 /// `EngineContext.instance.getEngineHandle()` on the Dart side.
@@ -21,6 +29,10 @@ abstract class LPlayer implements RustOpaqueInterface {
   /// Adds an external subtitle to the current file (or to the file that is
   /// being loaded right now) and selects it.
   Future<void> addSubtitle({required String path});
+
+  /// Loudness of the music while it plays. Never emits for videos, or when
+  /// the platform can't measure it.
+  Stream<AudioLevels> audioLevels();
 
   /// Stream of playback events. Emits the current state right away.
   Stream<PlayerEvent> events();
@@ -46,10 +58,14 @@ abstract class LPlayer implements RustOpaqueInterface {
   /// Selects a subtitle track by id, None turns subtitles off.
   Future<void> selectSubtitleTrack({int? id});
 
-  /// Playback speed, 1.0 is normal.
+  /// Sets the gain of every equalizer band in dB, see
+  /// `equalizer_frequencies`. Only affects music, videos play unchanged.
+  Future<void> setEqualizer({required List<double> gains});
+
   /// Mutes audio without touching the volume.
   Future<void> setMuted({required bool muted});
 
+  /// Playback speed, 1.0 is normal.
   Future<void> setSpeed({required double speed});
 
   Future<void> setSubtitlesVisible({required bool visible});
@@ -63,6 +79,29 @@ abstract class LPlayer implements RustOpaqueInterface {
   PlatformInt64 get textureId;
 
   Future<void> togglePause();
+}
+
+/// Loudness of the music at one moment, for the visualizer.
+class AudioLevels {
+  /// Playback position the levels belong to, in seconds. Slightly ahead of
+  /// what is audible right now.
+  final double position;
+
+  /// Bands from low to high frequency, 0..=1.
+  final Float32List bands;
+
+  const AudioLevels({required this.position, required this.bands});
+
+  @override
+  int get hashCode => position.hashCode ^ bands.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioLevels &&
+          runtimeType == other.runtimeType &&
+          position == other.position &&
+          bands == other.bands;
 }
 
 class MediaTrack {
@@ -112,6 +151,39 @@ class MediaTrack {
           codec == other.codec &&
           selected == other.selected &&
           externalFilename == other.externalFilename;
+}
+
+/// Tags of an audio file, None when the file doesn't have them.
+class MusicInfo {
+  final String? title;
+  final String? artist;
+  final String? album;
+  final String? date;
+  final String? genre;
+
+  const MusicInfo({this.title, this.artist, this.album, this.date, this.genre});
+
+  static Future<MusicInfo> default_() =>
+      RustLib.instance.api.crateApiPlayerMusicInfoDefault();
+
+  @override
+  int get hashCode =>
+      title.hashCode ^
+      artist.hashCode ^
+      album.hashCode ^
+      date.hashCode ^
+      genre.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MusicInfo &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          artist == other.artist &&
+          album == other.album &&
+          date == other.date &&
+          genre == other.genre;
 }
 
 class PlayerEvent {
@@ -174,6 +246,11 @@ class PlayerState {
   /// Audio, video and subtitle tracks of the current file.
   final List<MediaTrack> tracks;
 
+  /// True when the file only has audio, a cover image doesn't count as video.
+  /// Like `music` it keeps its value until the next file is loaded.
+  final bool isMusic;
+  final MusicInfo music;
+
   const PlayerState({
     required this.position,
     required this.duration,
@@ -188,6 +265,8 @@ class PlayerState {
     required this.videoHeight,
     required this.title,
     required this.tracks,
+    required this.isMusic,
+    required this.music,
   });
 
   static Future<PlayerState> default_() =>
@@ -207,7 +286,9 @@ class PlayerState {
       videoWidth.hashCode ^
       videoHeight.hashCode ^
       title.hashCode ^
-      tracks.hashCode;
+      tracks.hashCode ^
+      isMusic.hashCode ^
+      music.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -226,7 +307,9 @@ class PlayerState {
           videoWidth == other.videoWidth &&
           videoHeight == other.videoHeight &&
           title == other.title &&
-          tracks == other.tracks;
+          tracks == other.tracks &&
+          isMusic == other.isMusic &&
+          music == other.music;
 }
 
 enum TrackKind { video, audio, subtitle }

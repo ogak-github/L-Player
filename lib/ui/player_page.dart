@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 
 import '../player/fullscreen_controller.dart';
 import '../player/player_controller.dart';
-import '../player/playlist.dart';
 import 'controls_bar.dart';
 import 'fullscreen_view.dart';
 import 'playlist_panel.dart';
@@ -165,7 +164,10 @@ class _PlayerPageState extends State<PlayerPage> {
                   builder: (context, _) => _fullscreen.isFullscreen
                       // Fullscreen: video only, controls float on top.
                       ? FullscreenView(
-                          video: video,
+                          video: VideoView(
+                            controller: _controller,
+                            controlsOverlap: true,
+                          ),
                           controls: ControlsBar(
                             controller: _controller,
                             fullscreen: _fullscreen,
@@ -222,15 +224,22 @@ class _PlayerPageState extends State<PlayerPage> {
           );
         }
         return SafeArea(
-          child: Column(
-            children: [
-              if (_showPlaylist)
-                AspectRatio(aspectRatio: 16 / 9, child: video)
-              else
-                Expanded(child: video),
-              controls,
-              if (_showPlaylist) Expanded(child: playlist),
-            ],
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _controller.musicMode,
+            builder: (context, isMusic, _) => Column(
+              children: [
+                if (!_showPlaylist)
+                  Expanded(child: video)
+                else if (isMusic)
+                  // The equalizer needs more height than a 16:9 box has.
+                  Expanded(flex: 3, child: video)
+                else
+                  AspectRatio(aspectRatio: 16 / 9, child: video),
+                controls,
+                if (_showPlaylist)
+                  Expanded(flex: isMusic ? 2 : 1, child: playlist),
+              ],
+            ),
           ),
         );
       },

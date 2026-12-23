@@ -6,11 +6,13 @@
 //!   and pushes [`PlayerEvent`]s to Dart.
 //! - render thread: see [`crate::video`], renders frames on the GPU (Linux) or
 //!   CPU and tells Flutter a new frame is available.
+//! - levels thread: reads the loudness of the music from the audio filters
+//!   (see [`crate::music`]) and streams it to the visualizer.
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 
 use anyhow::{anyhow, bail, Result};
@@ -19,6 +21,7 @@ use irondash_run_loop::RunLoop;
 
 use crate::frb_generated::StreamSink;
 use crate::mpv::*;
+use crate::music::{self, EqGains, Equalizer};
 use crate::video::{MpvHandle, VideoOutput, VideoShared};
 
 #[frb(init)]
@@ -49,6 +52,30 @@ pub struct PlayerState {
     pub title: String,
     /// Audio, video and subtitle tracks of the current file.
     pub tracks: Vec<MediaTrack>,
+    /// True when the file only has audio, a cover image doesn't count as video.
+    /// Like `music` it keeps its value until the next file is loaded.
+    pub is_music: bool,
+    pub music: MusicInfo,
+}
+
+/// Tags of an audio file, None when the file doesn't have them.
+#[derive(Debug, Clone, Default)]
+pub struct MusicInfo {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub date: Option<String>,
+    pub genre: Option<String>,
+}
+
+/// Loudness of the music at one moment, for the visualizer.
+#[derive(Debug, Clone)]
+pub struct AudioLevels {
+    /// Playback position the levels belong to, in seconds. Slightly ahead of
+    /// what is audible right now.
+    pub position: f64,
+    /// Bands from low to high frequency, 0..=1.
+    pub bands: Vec<f32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +116,8 @@ impl Default for PlayerState {
             video_height: 0,
             title: String::new(),
             tracks: Vec::new(),
+            is_music: false,
+            music: MusicInfo::default(),
         }
     }
 }
@@ -117,6 +146,35 @@ pub struct LPlayer {
     event_thread: Option<JoinHandle<()>>,
 }
 
+/// Center frequencies of the equalizer bands in Hz.
+#[frb(sync)]
+pub fn equalizer_frequencies() -> Vec<f64> {
+    music::EQ_FREQUENCIES.to_vec()
+}
+
+/// Largest boost or cut of an equalizer band in dB.
+#[frb(sync)]
+pub fn equalizer_max_gain() -> f64 {
+    music::EQ_MAX_GAIN
+}
+
+/// Reads the tags of the file `mpv` has open.
+pub(crate) fn read_music_info(mpv: *mut mpv_handle) -> MusicInfo {
+    let tag = |name: &str| {
+        read_string(mpv, &format!("metadata/by-key/{name}"))
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    };
+    MusicInfo {
+        // Web radio sends the current song as an ICY title.
+        title: tag("title").or_else(|| tag("icy-title")),
+        artist: tag("artist").or_else(|| tag("album_artist")),
+        album: tag("album").or_else(|| tag("icy-name")),
+        date: tag("date"),
+        genre: tag("genre").or_else(|| tag("icy-genre")),
+    }
+}
+
 /// Creates the player and its video texture. `engine_handle` comes from
 /// `EngineContext.instance.getEngineHandle()` on the Dart side.
 pub fn create_player(engine_handle: i64) -> Result<LPlayer> {
@@ -143,7 +201,11 @@ pub fn create_player(engine_handle: i64) -> Result<LPlayer> {
         pending_subtitles: Mutex::new(Vec::new()),
         file_loaded: AtomicBool::new(false),
         video: video.shared(),
+        levels_sink: Arc::new(Mutex::new(None)),
+        equalizer: Mutex::new(Equalizer::default()),
+        levels_pipe: OnceLock::new(),
     });
+    inner.start_levels_thread();
 
     let event_thread = {
         let inner = inner.clone();
@@ -180,6 +242,20 @@ impl LPlayer {
         Ok(())
     }
 
+    /// Loudness of the music while it plays. Never emits for videos, or when
+    /// the platform can't measure it.
+    pub fn audio_levels(&self, sink: StreamSink<AudioLevels>) -> Result<()> {
+        *self.inner.levels_sink.lock().unwrap() = Some(sink);
+        Ok(())
+    }
+
+    /// Sets the gain of every equalizer band in dB, see
+    /// `equalizer_frequencies`. Only affects music, videos play unchanged.
+    pub fn set_equalizer(&self, gains: Vec<f64>) -> Result<()> {
+        self.inner.set_equalizer(music::sanitize_gains(&gains));
+        Ok(())
+    }
+
     /// Plays a local file or URL, replacing whatever is playing now.
     /// `subtitles` are external subtitle files added once the file is loaded.
     pub fn open(&self, uri: String, subtitles: Vec<String>) -> Result<()> {
@@ -210,6 +286,7 @@ impl LPlayer {
         if !self.inner.file_loaded.load(Ordering::Acquire) {
             return Ok(());
         }
+        self.inner.sync_equalizer();
         self.inner
             .command(&["seek", &seconds.to_string(), "absolute"])
     }
@@ -220,6 +297,7 @@ impl LPlayer {
         if !self.inner.file_loaded.load(Ordering::Acquire) {
             return Ok(());
         }
+        self.inner.sync_equalizer();
         self.inner
             .command(&["seek", &seconds.to_string(), "relative+exact"])
     }
@@ -229,12 +307,12 @@ impl LPlayer {
         self.inner.set_double("volume", volume.clamp(0.0, 100.0))
     }
 
-    /// Playback speed, 1.0 is normal.
     /// Mutes audio without touching the volume.
     pub fn set_muted(&self, muted: bool) -> Result<()> {
         self.inner.set_flag("mute", muted)
     }
 
+    /// Playback speed, 1.0 is normal.
     pub fn set_speed(&self, speed: f64) -> Result<()> {
         self.inner.set_double("speed", speed.clamp(0.1, 8.0))
     }
@@ -245,6 +323,7 @@ impl LPlayer {
 
     /// Selects an audio track by id, None turns audio off.
     pub fn select_audio_track(&self, id: Option<i32>) -> Result<()> {
+        self.inner.sync_equalizer();
         self.inner.set_string("aid", &track_value(id))
     }
 
@@ -325,6 +404,11 @@ impl Mpv {
                 "mpv_observe_property",
             )?;
         }
+        // Runs before the audio output is set up, see `Inner::prepare_filters`.
+        check(
+            unsafe { mpv_hook_add(mpv.0, 0, c"on_preloaded".as_ptr(), 0) },
+            "mpv_hook_add",
+        )?;
         Ok(mpv)
     }
 
@@ -360,6 +444,8 @@ const PROP_TRACK_LIST: u64 = 12;
 const PROP_AID: u64 = 13;
 const PROP_SID: u64 = 14;
 const PROP_MUTE: u64 = 15;
+// Observed without a value, any change refreshes `PlayerState::music`.
+const PROP_METADATA: u64 = 16;
 
 const OBSERVED_PROPERTIES: &[(u64, &CStr, c_int)] = &[
     (PROP_TIME_POS, c"time-pos", MPV_FORMAT_DOUBLE),
@@ -377,6 +463,7 @@ const OBSERVED_PROPERTIES: &[(u64, &CStr, c_int)] = &[
     (PROP_AID, c"aid", MPV_FORMAT_NONE),
     (PROP_SID, c"sid", MPV_FORMAT_NONE),
     (PROP_MUTE, c"mute", MPV_FORMAT_FLAG),
+    (PROP_METADATA, c"metadata", MPV_FORMAT_NONE),
 ];
 
 // ---------------------------------------------------------------------------
@@ -392,9 +479,138 @@ struct Inner {
     pending_subtitles: Mutex<Vec<String>>,
     file_loaded: AtomicBool,
     video: Arc<VideoShared>,
+    levels_sink: Arc<Mutex<Option<StreamSink<AudioLevels>>>>,
+    equalizer: Mutex<Equalizer>,
+    /// Write end of the pipe the audio filters print their measurements to.
+    /// Has to stay below `mpv`: fields drop in order, and mpv must be gone
+    /// before the pipe closes.
+    levels_pipe: OnceLock<std::io::PipeWriter>,
 }
 
 impl Inner {
+    /// Without this thread everything but the visualizer still works, so
+    /// failures are only logged.
+    fn start_levels_thread(&self) {
+        // ffmpeg can only write to a file descriptor we give it on Unix.
+        if !cfg!(unix) {
+            return;
+        }
+        let sink = self.levels_sink.clone();
+        let result = std::io::pipe().and_then(|(reader, writer)| {
+            // Ends by itself once mpv and `levels_pipe` are gone.
+            std::thread::Builder::new()
+                .name("lplayer-levels".into())
+                .spawn(move || {
+                    music::read_tap(std::io::BufReader::new(reader), |frame| {
+                        if let Some(sink) = sink.lock().unwrap().as_ref() {
+                            let _ = sink.add(AudioLevels {
+                                position: frame.position,
+                                bands: frame.bands,
+                            });
+                        }
+                    })
+                })?;
+            Ok(writer)
+        });
+        match result {
+            Ok(writer) => {
+                let _ = self.levels_pipe.set(writer);
+            }
+            Err(e) => eprintln!("lplayer: visualizer unavailable: {e}"),
+        }
+    }
+
+    fn levels_fd(&self) -> Option<i32> {
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            self.levels_pipe.get().map(|pipe| pipe.as_raw_fd())
+        }
+        #[cfg(not(unix))]
+        None
+    }
+
+    /// Puts the filters in place for music and removes them for videos. Runs
+    /// while mpv waits in the `on_preloaded` hook, so the file starts with the
+    /// right filters instead of switching audibly.
+    fn prepare_filters(&self) {
+        let is_music = self.detect_music();
+        let mut equalizer = self.equalizer.lock().unwrap();
+        equalizer.active = is_music;
+        self.write_filters(&mut equalizer);
+    }
+
+    fn write_filters(&self, equalizer: &mut Equalizer) {
+        let filters = if equalizer.active {
+            music::filter_graph(&equalizer.gains, self.levels_fd())
+        } else {
+            String::new()
+        };
+        equalizer.out_of_sync = false;
+        if let Err(e) = self.set_string("af", &filters) {
+            eprintln!("lplayer: audio filters unavailable: {e:#}");
+        }
+    }
+
+    /// Changes the running filters in place, rebuilding them for every step of
+    /// a slider would make the sound stutter.
+    fn set_equalizer(&self, gains: EqGains) {
+        let mut equalizer = self.equalizer.lock().unwrap();
+        let old = std::mem::replace(&mut equalizer.gains, gains);
+        if !equalizer.active || old == gains {
+            return;
+        }
+        equalizer.out_of_sync = true;
+        for (band, gain) in gains.iter().enumerate() {
+            if *gain == old[band] {
+                continue;
+            }
+            // Fails when no audio is playing, `sync_equalizer` covers that.
+            let _ = self.command(&[
+                "af-command",
+                music::FILTER_LABEL,
+                "g",
+                &gain.to_string(),
+                &music::eq_filter_name(band),
+            ]);
+        }
+    }
+
+    /// mpv rebuilds the filters from the `af` property when seeking or
+    /// switching tracks, which would bring back gains from before
+    /// [`Inner::set_equalizer`]. Call this right before doing either.
+    fn sync_equalizer(&self) {
+        let mut equalizer = self.equalizer.lock().unwrap();
+        if equalizer.out_of_sync {
+            self.write_filters(&mut equalizer);
+        }
+    }
+
+    /// True when the current file has audio and no video besides cover art.
+    fn detect_music(&self) -> bool {
+        let count: i32 = self
+            .get_string("track-list/count")
+            .and_then(|count| count.parse().ok())
+            .unwrap_or(0);
+        let mut has_audio = false;
+        for index in 0..count {
+            let field = |name: &str| self.get_string(&format!("track-list/{index}/{name}"));
+            match field("type").as_deref() {
+                Some("audio") => has_audio = true,
+                Some("video") if field("albumart").as_deref() != Some("yes") => return false,
+                _ => {}
+            }
+        }
+        has_audio
+    }
+
+    /// Re-reads the tags. Only call from the event thread, never while holding
+    /// the state lock.
+    fn refresh_music(&self) {
+        let music = read_music_info(self.mpv.0);
+        self.state.lock().unwrap().music = music;
+    }
+
     fn command(&self, args: &[&str]) -> Result<()> {
         let c_args = args
             .iter()
@@ -449,16 +665,7 @@ impl Inner {
     }
 
     fn get_string(&self, name: &str) -> Option<String> {
-        let c_name = CString::new(name).ok()?;
-        let value = unsafe { mpv_get_property_string(self.mpv.0, c_name.as_ptr()) };
-        if value.is_null() {
-            return None;
-        }
-        let result = unsafe { CStr::from_ptr(value) }
-            .to_string_lossy()
-            .into_owned();
-        unsafe { mpv_free(value as *mut c_void) };
-        Some(result)
+        read_string(self.mpv.0, name)
     }
 
     /// Re-reads `track-list`. Only call from the event thread, never while
@@ -580,11 +787,25 @@ fn event_loop(inner: Arc<Inner>) {
                         inner.refresh_tracks();
                         true
                     }
+                    PROP_METADATA => {
+                        // Keep the old tags on screen between two songs.
+                        let loaded = inner.file_loaded.load(Ordering::Acquire);
+                        if loaded {
+                            inner.refresh_music();
+                        }
+                        loaded
+                    }
                     id => inner.apply_property(id, prop),
                 };
                 if changed {
                     inner.emit(PlayerEventKind::StateChanged, None);
                 }
+            }
+            MPV_EVENT_HOOK => {
+                let hook = unsafe { &*(event.data as *const mpv_event_hook) };
+                inner.prepare_filters();
+                // mpv doesn't continue loading the file without this.
+                unsafe { mpv_hook_continue(inner.mpv.0, hook.id) };
             }
             MPV_EVENT_START_FILE => inner.file_loaded.store(false, Ordering::Release),
             MPV_EVENT_FILE_LOADED => {
@@ -597,6 +818,16 @@ fn event_loop(inner: Arc<Inner>) {
                     if let Err(e) = inner.command(&["sub-add", &path, "select"]) {
                         inner.emit(PlayerEventKind::Error, Some(e.to_string()));
                     }
+                }
+                let is_music = inner.detect_music();
+                inner.refresh_music();
+                // The property change event comes later, until then this would
+                // be the duration of the previous file.
+                let duration = read_duration(inner.mpv.0);
+                {
+                    let mut state = inner.state.lock().unwrap();
+                    state.is_music = is_music;
+                    state.duration = duration;
                 }
                 inner.emit(PlayerEventKind::FileLoaded, None);
             }

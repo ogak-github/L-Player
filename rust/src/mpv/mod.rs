@@ -3,7 +3,7 @@
 
 #![allow(non_camel_case_types, dead_code)]
 
-use std::ffi::{c_char, c_int, c_void, CStr};
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
 
 use anyhow::{bail, Result};
 
@@ -31,6 +31,7 @@ pub const MPV_EVENT_START_FILE: c_int = 6;
 pub const MPV_EVENT_END_FILE: c_int = 7;
 pub const MPV_EVENT_FILE_LOADED: c_int = 8;
 pub const MPV_EVENT_PROPERTY_CHANGE: c_int = 22;
+pub const MPV_EVENT_HOOK: c_int = 25;
 
 // enum mpv_end_file_reason
 pub const MPV_END_FILE_REASON_EOF: c_int = 0;
@@ -78,6 +79,12 @@ pub struct mpv_event_property {
 pub struct mpv_event_end_file {
     pub reason: c_int,
     pub error: c_int,
+}
+
+#[repr(C)]
+pub struct mpv_event_hook {
+    pub name: *const c_char,
+    pub id: u64,
 }
 
 #[repr(C)]
@@ -145,6 +152,13 @@ extern "C" {
     ) -> c_int;
     pub fn mpv_wait_event(ctx: *mut mpv_handle, timeout: f64) -> *mut mpv_event;
     pub fn mpv_wakeup(ctx: *mut mpv_handle);
+    pub fn mpv_hook_add(
+        ctx: *mut mpv_handle,
+        reply_userdata: u64,
+        name: *const c_char,
+        priority: c_int,
+    ) -> c_int;
+    pub fn mpv_hook_continue(ctx: *mut mpv_handle, id: u64) -> c_int;
 
     pub fn mpv_render_context_create(
         res: *mut *mut mpv_render_context,
@@ -177,4 +191,25 @@ pub fn check(code: c_int, what: &str) -> Result<()> {
         bail!("{what}: {}", error_string(code));
     }
     Ok(())
+}
+
+/// Value of a property as text, None when it is unavailable.
+pub fn read_string(ctx: *mut mpv_handle, name: &str) -> Option<String> {
+    let c_name = CString::new(name).ok()?;
+    let value = unsafe { mpv_get_property_string(ctx, c_name.as_ptr()) };
+    if value.is_null() {
+        return None;
+    }
+    let result = unsafe { CStr::from_ptr(value) }
+        .to_string_lossy()
+        .into_owned();
+    unsafe { mpv_free(value as *mut c_void) };
+    Some(result)
+}
+
+/// Duration of the current file in seconds, 0 when unknown.
+pub fn read_duration(ctx: *mut mpv_handle) -> f64 {
+    read_string(ctx, "duration")
+        .and_then(|duration| duration.parse().ok())
+        .unwrap_or(0.0)
 }

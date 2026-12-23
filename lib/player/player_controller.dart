@@ -7,7 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:irondash_engine_context/irondash_engine_context.dart';
 
 import '../src/rust/api/player.dart';
+import 'equalizer_controller.dart';
 import 'playlist.dart';
+import 'settings_store.dart';
 
 const seekSteps = [10.0, 5.0, 2.0, 1.0, 0.5];
 const speedSteps = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 4.0];
@@ -18,22 +20,47 @@ const _unmuteVolume = 50.0;
 /// Glue between the Rust player and the playlist: auto advances on end of
 /// file, routes dropped files and exposes simple actions to the UI.
 class PlayerController extends ChangeNotifier {
-  PlayerController._(this._player) {
+  PlayerController._(this._player, SettingsStore settings) {
+    equalizer = EqualizerController(
+      frequencies: equalizerFrequencies(),
+      maxGain: equalizerMaxGain(),
+      settings: settings,
+      apply: (gains) => _run(() => _player.setEqualizer(gains: gains)),
+    );
     _events = _player.events().listen(_onEvent);
+    playlist.addListener(_updateMusicMode);
   }
 
   static Future<PlayerController> create() async {
     final engineHandle = await EngineContext.instance.getEngineHandle();
     final player = await createPlayer(engineHandle: engineHandle);
-    return PlayerController._(player);
+    final controller = PlayerController._(player, await SettingsStore.load());
+    await controller.equalizer.restore();
+    return controller;
   }
 
   final LPlayer _player;
   late final StreamSubscription<PlayerEvent> _events;
   final playlist = PlaylistController();
+  late final EqualizerController equalizer;
+
+  /// Loudness per frequency band while music plays, for the visualizer.
+  late final Stream<AudioLevels> audioLevels = _player
+      .audioLevels()
+      .asBroadcastStream();
 
   /// Latest state from mpv, null until the first event arrives.
   final state = ValueNotifier<PlayerState?>(null);
+
+  /// True while the current playlist item is music. Stays true between two
+  /// songs and while stopped, so the music view doesn't flicker.
+  ValueListenable<bool> get musicMode => _musicMode;
+  final _musicMode = ValueNotifier(false);
+
+  void _updateMusicMode() {
+    _musicMode.value =
+        playlist.current != null && (state.value?.isMusic ?? false);
+  }
 
   final _messages = StreamController<String>.broadcast();
 
@@ -51,6 +78,7 @@ class PlayerController extends ChangeNotifier {
 
   void _onEvent(PlayerEvent event) {
     state.value = event.state;
+    _updateMusicMode();
     switch (event.kind) {
       case PlayerEventKind.endOfFile:
         next();
@@ -303,6 +331,8 @@ class PlayerController extends ChangeNotifier {
     _events.cancel();
     _messages.close();
     state.dispose();
+    _musicMode.dispose();
+    equalizer.dispose();
     playlist.dispose();
     _player.dispose();
     super.dispose();

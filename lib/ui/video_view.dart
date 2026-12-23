@@ -2,15 +2,33 @@ import 'package:flutter/material.dart';
 
 import '../player/player_controller.dart';
 import '../src/rust/api/player.dart';
+import 'music_view.dart';
 
-/// Video texture letterboxed on black, or a placeholder when there is no picture.
+/// Video texture letterboxed on black, [MusicView] for audio files, or a
+/// placeholder when nothing is playing.
 class VideoView extends StatelessWidget {
-  const VideoView({super.key, required this.controller});
+  const VideoView({
+    super.key,
+    required this.controller,
+    this.controlsOverlap = false,
+  });
 
   final PlayerController controller;
 
+  /// True when the controls float over the bottom of this view.
+  final bool controlsOverlap;
+
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: controller.musicMode,
+      builder: (context, isMusic, _) => isMusic
+          ? MusicView(controller: controller, controlsOverlap: controlsOverlap)
+          : _buildVideo(),
+    );
+  }
+
+  Widget _buildVideo() {
     return ColoredBox(
       color: Colors.black,
       child: ValueListenableBuilder<PlayerState?>(
@@ -53,22 +71,21 @@ class _Placeholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final playingAudio = state != null && !state!.idle;
+    // Loading, or a file that turned out to have no picture.
+    final playing = state != null && !state!.idle;
     final colors = Theme.of(context).colorScheme;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            playingAudio ? Icons.music_note_rounded : Icons.movie_outlined,
+            Icons.movie_outlined,
             size: 72,
             color: colors.onSurface.withValues(alpha: 0.3),
           ),
           const SizedBox(height: 12),
           Text(
-            playingAudio
-                ? state!.title
-                : 'Drop videos, audio or subtitles here',
+            playing ? state!.title : 'Drop videos, audio or subtitles here',
             textAlign: TextAlign.center,
             style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6)),
           ),

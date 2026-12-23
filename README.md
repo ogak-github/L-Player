@@ -34,6 +34,16 @@ Flutter UI (lib/ui)  ──>  PlayerController + PlaylistController (lib/player)
   render API draws into RGBA buffers shown through a pixel buffer texture. Big
   videos are downscaled to 1080p there to keep the copy cheap.
 
+- Audio files get a music view instead of the video: cover art (embedded, or
+  `cover.jpg` and friends next to the file), tags, spectrum bars and a 10 band
+  equalizer with presets. mpv treats covers as video, so they use the same texture.
+- Equalizer and bars are one ffmpeg filter graph inside mpv
+  (`rust/src/music.rs`), only active for music. The bars show the real audio:
+  a side branch measures 24 frequency bands and prints them with timestamps into
+  a pipe, and the UI shows them when that moment is audible.
+- Equalizer gains are saved in `~/.config/lplayer/settings.json`
+  (`~/Library/Application Support` on macOS, `%APPDATA%` on Windows).
+
 ## Setup (Linux)
 
 ```sh
