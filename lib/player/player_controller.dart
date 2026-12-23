@@ -62,6 +62,9 @@ class PlayerController extends ChangeNotifier {
         playlist.current != null && (state.value?.isMusic ?? false);
   }
 
+  Future<void> _probing = Future.value();
+  var _disposed = false;
+
   final _messages = StreamController<String>.broadcast();
 
   /// Errors and hints to show to the user.
@@ -88,7 +91,13 @@ class PlayerController extends ChangeNotifier {
           'Failed to play $title: ${event.message ?? 'unknown error'}',
         );
         next();
-      case PlayerEventKind.stateChanged || PlayerEventKind.fileLoaded:
+      case PlayerEventKind.fileLoaded:
+        // Streams are not probed, their duration is known only now.
+        final item = playlist.current;
+        if (item != null && item.duration == null) {
+          playlist.setDetails(item.uri, duration: event.state.duration);
+        }
+      case PlayerEventKind.stateChanged:
         break;
     }
   }
@@ -223,6 +232,11 @@ class PlayerController extends ChangeNotifier {
       paths.where((p) => isMedia(p) || looksLikeUrl(p)),
     );
 
+    _probe([
+      for (final item in added)
+        if (!item.isUrl) item.uri,
+    ]);
+
     for (final subtitle in paths.where(isSubtitle)) {
       final item =
           target ?? playlist.itemMatchingSubtitle(subtitle) ?? playlist.current;
@@ -246,6 +260,27 @@ class PlayerController extends ChangeNotifier {
     if (wasEmpty && added.isNotEmpty && (state.value?.idle ?? true)) {
       await playItem(added.first);
     }
+  }
+
+  /// Reads durations and tags in the background, one batch after another.
+  void _probe(List<String> paths) {
+    if (paths.isEmpty) return;
+    _probing = _probing.then((_) async {
+      if (_disposed) return;
+      try {
+        await for (final details in probeMedia(paths: paths)) {
+          if (_disposed) return;
+          playlist.setDetails(
+            details.path,
+            duration: details.duration,
+            music: details.music,
+          );
+        }
+      } catch (e) {
+        // The playlist works without details.
+        debugPrint('Cannot read media details: $e');
+      }
+    });
   }
 
   Future<void> addUrl(String url) => addPaths([url.trim()]);
@@ -328,6 +363,7 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _events.cancel();
     _messages.close();
     state.dispose();

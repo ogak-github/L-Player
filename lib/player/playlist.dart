@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../src/rust/api/player.dart';
+
 const videoExtensions = {
   'mp4', 'mkv', 'webm', 'avi', 'mov', 'm4v', 'wmv', 'flv', 'ts', 'm2ts', //
   'mpg', 'mpeg', '3gp', 'ogv',
@@ -58,6 +60,19 @@ class MediaItem {
 
   /// External subtitle files attached by the user.
   final List<String> subtitles = [];
+
+  /// In seconds, null while unknown (still being read, live streams).
+  double? duration;
+
+  /// Tags of the file, null until they were read.
+  MusicInfo? music;
+
+  /// Title from the tags, or the file name without its extension.
+  String get displayTitle {
+    if (music?.title case final title?) return title;
+    final dot = title.lastIndexOf('.');
+    return isUrl || dot <= 0 ? title : title.substring(0, dot);
+  }
 
   bool get isUrl => looksLikeUrl(uri);
   bool get isAudio => audioExtensions.contains(extensionOf(uri));
@@ -162,6 +177,24 @@ class PlaylistController extends ChangeNotifier {
     final target = index + delta;
     if (target < 0 || target >= order.length) return null;
     return _byId(order[target]);
+  }
+
+  /// Total of all known durations in seconds.
+  double get totalDuration =>
+      _items.fold(0, (total, item) => total + (item.duration ?? 0));
+
+  int get unknownDurations =>
+      _items.where((item) => item.duration == null).length;
+
+  /// Fills in what was found out about every item playing [uri].
+  void setDetails(String uri, {required double duration, MusicInfo? music}) {
+    var changed = false;
+    for (final item in _items.where((item) => item.uri == uri)) {
+      if (duration > 0) item.duration = duration;
+      if (music != null) item.music = music;
+      changed = true;
+    }
+    if (changed) notifyListeners();
   }
 
   void attachSubtitle(int id, String path) {

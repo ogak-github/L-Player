@@ -25,6 +25,9 @@ Flutter UI (lib/ui)  ──>  PlayerController + PlaylistController (lib/player)
 
 - The playlist (order, shuffle, subtitles per item) lives in Dart. Rust plays a
   single file at a time and reports `endOfFile` so Dart can move to the next item.
+- Durations and tags in the playlist are read in the background by a second mpv
+  that only opens the files (`rust/src/probe.rs`). Streams are not opened before
+  they are played.
 - On Linux, mpv renders with OpenGL ES in its own EGL context on the render
   thread. Each frame texture is shared with Flutter as an EGLImage and shown
   through a Flutter GL texture (irondash_texture), so frames never touch the

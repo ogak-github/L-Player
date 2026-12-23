@@ -1,9 +1,10 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../player/player_controller.dart';
 import '../player/playlist.dart';
-
-const _itemExtent = 72.0;
+import 'controls_bar.dart';
 
 class PlaylistPanel extends StatefulWidget {
   const PlaylistPanel({super.key, required this.controller});
@@ -17,6 +18,9 @@ class PlaylistPanel extends StatefulWidget {
 class PlaylistPanelState extends State<PlaylistPanel> {
   final _listKey = GlobalKey();
   final _scrollController = ScrollController();
+
+  /// Two lines of text, grows with the system font size.
+  double get _itemExtent => max(48, MediaQuery.textScalerOf(context).scale(44));
 
   PlaylistController get _playlist => widget.controller.playlist;
 
@@ -62,7 +66,7 @@ class PlaylistPanelState extends State<PlaylistPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
               child: Row(
                 children: [
                   Expanded(
@@ -134,9 +138,60 @@ class PlaylistPanelState extends State<PlaylistPanel> {
                       ),
                     ),
             ),
+            if (items.isNotEmpty) ...[
+              const Divider(height: 1),
+              _Footer(playlist: _playlist),
+            ],
           ],
         );
       },
+    );
+  }
+}
+
+/// Total playtime of the list.
+class _Footer extends StatelessWidget {
+  const _Footer({required this.playlist});
+
+  final PlaylistController playlist;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final unknown = playlist.unknownDurations;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          Icon(
+            Icons.schedule_rounded,
+            size: 16,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              // Streams may never tell, don't pretend the total is complete.
+              unknown == 0
+                  ? 'Total playtime'
+                  : 'Total playtime ($unknown unknown)',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: muted,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            formatTime(playlist.totalDuration),
+            style: theme.textTheme.labelLarge?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -155,53 +210,108 @@ class _PlaylistTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final isCurrent = controller.playlist.currentId == item.id;
+    final color = isCurrent ? colors.primary : colors.onSurface;
+    final muted = isCurrent
+        ? colors.primary.withValues(alpha: 0.8)
+        : colors.onSurfaceVariant;
+    final music = item.music;
     final details = [
       if (item.isUrl) 'Stream',
+      ?music?.artist,
+      ?music?.album,
+      // Something to tell files without tags apart.
+      if (!item.isUrl && music?.artist == null && music?.album == null)
+        extensionOf(item.uri).toUpperCase(),
       if (item.subtitles.isNotEmpty)
         '${item.subtitles.length} subtitle${item.subtitles.length > 1 ? 's' : ''}',
     ].join(' · ');
 
-    return ListTile(
+    return Semantics(
       selected: isCurrent,
-      selectedTileColor: colors.primary.withValues(alpha: 0.12),
-      contentPadding: const EdgeInsets.only(left: 4, right: 4),
-      leading: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ReorderableDragStartListener(
-            index: index,
-            child: const MouseRegion(
-              cursor: SystemMouseCursors.grab,
-              child: Padding(
-                padding: EdgeInsets.all(4),
-                child: Icon(Icons.drag_indicator_rounded, size: 20),
+      child: Material(
+        color: isCurrent
+            ? colors.primary.withValues(alpha: 0.12)
+            : Colors.transparent,
+        child: InkWell(
+          onTap: () => controller.playItem(item),
+          child: Row(
+            children: [
+              ReorderableDragStartListener(
+                index: index,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.grab,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+                    child: Icon(
+                      Icons.drag_indicator_rounded,
+                      size: 18,
+                      color: muted.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              Icon(
+                isCurrent
+                    ? Icons.graphic_eq_rounded
+                    : item.isUrl
+                    ? Icons.link_rounded
+                    : item.isAudio
+                    ? Icons.music_note_rounded
+                    : Icons.movie_outlined,
+                size: 18,
+                color: muted,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: color,
+                        height: 1.3,
+                        fontWeight: isCurrent ? FontWeight.w600 : null,
+                      ),
+                    ),
+                    Text(
+                      details,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: muted,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (item.duration case final duration?)
+                Text(
+                  formatTime(duration),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: muted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              IconButton(
+                tooltip: 'Remove',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.close_rounded, size: 16, color: muted),
+                onPressed: () => controller.remove(item),
+              ),
+              const SizedBox(width: 4),
+            ],
           ),
-          Icon(
-            isCurrent
-                ? Icons.graphic_eq_rounded
-                : item.isUrl
-                ? Icons.link_rounded
-                : item.isAudio
-                ? Icons.music_note_rounded
-                : Icons.movie_outlined,
-            size: 20,
-          ),
-        ],
+        ),
       ),
-      title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: details.isEmpty
-          ? null
-          : Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: IconButton(
-        tooltip: 'Remove',
-        icon: const Icon(Icons.close_rounded, size: 18),
-        onPressed: () => controller.remove(item),
-      ),
-      onTap: () => controller.playItem(item),
     );
   }
 }

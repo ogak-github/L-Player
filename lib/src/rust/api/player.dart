@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `apply_property`, `command`, `detect_music`, `emit`, `event_loop`, `get_string`, `levels_fd`, `new`, `prepare_filters`, `prop_double`, `prop_flag`, `prop_int64`, `prop_string`, `read_music_info`, `refresh_music`, `refresh_tracks`, `set_double`, `set_equalizer`, `set_flag`, `set_option`, `set_string`, `start_levels_thread`, `sync_equalizer`, `track_value`, `write_filters`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Inner`, `Mpv`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `drop`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `drop`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Center frequencies of the equalizer bands in Hz.
 Float64List equalizerFrequencies() =>
@@ -18,6 +18,11 @@ Float64List equalizerFrequencies() =>
 /// Largest boost or cut of an equalizer band in dB.
 double equalizerMaxGain() =>
     RustLib.instance.api.crateApiPlayerEqualizerMaxGain();
+
+/// Reads duration and tags of local files without playing them. Files that
+/// can't be opened are left out.
+Stream<MediaDetails> probeMedia({required List<String> paths}) =>
+    RustLib.instance.api.crateApiPlayerProbeMedia(paths: paths);
 
 /// Creates the player and its video texture. `engine_handle` comes from
 /// `EngineContext.instance.getEngineHandle()` on the Dart side.
@@ -102,6 +107,33 @@ class AudioLevels {
           runtimeType == other.runtimeType &&
           position == other.position &&
           bands == other.bands;
+}
+
+/// What the playlist shows about a file.
+class MediaDetails {
+  final String path;
+
+  /// In seconds, 0 when unknown.
+  final double duration;
+  final MusicInfo music;
+
+  const MediaDetails({
+    required this.path,
+    required this.duration,
+    required this.music,
+  });
+
+  @override
+  int get hashCode => path.hashCode ^ duration.hashCode ^ music.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MediaDetails &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          duration == other.duration &&
+          music == other.music;
 }
 
 class MediaTrack {

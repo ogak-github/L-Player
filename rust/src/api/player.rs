@@ -68,6 +68,15 @@ pub struct MusicInfo {
     pub genre: Option<String>,
 }
 
+/// What the playlist shows about a file.
+#[derive(Debug, Clone)]
+pub struct MediaDetails {
+    pub path: String,
+    /// In seconds, 0 when unknown.
+    pub duration: f64,
+    pub music: MusicInfo,
+}
+
 /// Loudness of the music at one moment, for the visualizer.
 #[derive(Debug, Clone)]
 pub struct AudioLevels {
@@ -173,6 +182,14 @@ pub(crate) fn read_music_info(mpv: *mut mpv_handle) -> MusicInfo {
         date: tag("date"),
         genre: tag("genre").or_else(|| tag("icy-genre")),
     }
+}
+
+/// Reads duration and tags of local files without playing them. Files that
+/// can't be opened are left out.
+pub fn probe_media(paths: Vec<String>, sink: StreamSink<MediaDetails>) -> Result<()> {
+    crate::probe::probe(&paths, |details| {
+        let _ = sink.add(details);
+    })
 }
 
 /// Creates the player and its video texture. `engine_handle` comes from

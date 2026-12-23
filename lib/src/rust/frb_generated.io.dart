@@ -52,6 +52,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<MediaDetails> dco_decode_StreamSink_media_details_Sse(
+    dynamic raw,
+  );
+
+  @protected
   RustStreamSink<PlayerEvent> dco_decode_StreamSink_player_event_Sse(
     dynamic raw,
   );
@@ -97,6 +102,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  MediaDetails dco_decode_media_details(dynamic raw);
 
   @protected
   MediaTrack dco_decode_media_track(dynamic raw);
@@ -158,6 +166,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<MediaDetails> sse_decode_StreamSink_media_details_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<PlayerEvent> sse_decode_StreamSink_player_event_Sse(
     SseDeserializer deserializer,
   );
@@ -203,6 +216,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  MediaDetails sse_decode_media_details(SseDeserializer deserializer);
 
   @protected
   MediaTrack sse_decode_media_track(SseDeserializer deserializer);
@@ -271,6 +287,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_media_details_Sse(
+    RustStreamSink<MediaDetails> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_player_event_Sse(
     RustStreamSink<PlayerEvent> self,
     SseSerializer serializer,
@@ -332,6 +354,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint8List self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_media_details(MediaDetails self, SseSerializer serializer);
 
   @protected
   void sse_encode_media_track(MediaTrack self, SseSerializer serializer);
