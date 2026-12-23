@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../player/fullscreen_controller.dart';
+import '../player/mini_player_controller.dart';
 import '../player/player_controller.dart';
 import 'controls_bar.dart';
 import 'fullscreen_view.dart';
+import 'mini_player_view.dart';
 import 'playlist_panel.dart';
 import 'video_view.dart';
 
@@ -70,6 +72,7 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   final _playlistKey = GlobalKey<PlaylistPanelState>();
   final _fullscreen = FullscreenController();
+  late final _mini = MiniPlayerController(onToggleRequested: _toggleMini);
   final _focusNode = FocusNode(debugLabel: 'player');
   late final StreamSubscription<String> _messages;
   var _dragging = false;
@@ -79,6 +82,14 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _togglePlaylist() => setState(() => _showPlaylist = !_showPlaylist);
 
+  void _toggleFullscreen() {
+    if (!_mini.active) _fullscreen.toggle();
+  }
+
+  void _toggleMini() {
+    if (!_fullscreen.isFullscreen) _mini.toggle();
+  }
+
   PlayerController get _controller => widget.controller;
 
   @override
@@ -87,6 +98,7 @@ class _PlayerPageState extends State<PlayerPage> {
     // The fullscreen button moves in the tree and loses focus, keep keyboard
     // shortcuts (Esc in particular) working by refocusing the page.
     _fullscreen.addListener(_focusNode.requestFocus);
+    _mini.addListener(_focusNode.requestFocus);
     _messages = _controller.messages.listen((message) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -98,6 +110,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void dispose() {
     _messages.cancel();
     _fullscreen.dispose();
+    _mini.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -128,7 +141,8 @@ class _PlayerPageState extends State<PlayerPage> {
     const SingleActivator(LogicalKeyboardKey.keyN): _controller.next,
     const SingleActivator(LogicalKeyboardKey.keyP): _controller.previous,
     const SingleActivator(LogicalKeyboardKey.keyS): _controller.toggleSubtitles,
-    const SingleActivator(LogicalKeyboardKey.keyF): _fullscreen.toggle,
+    const SingleActivator(LogicalKeyboardKey.keyF): _toggleFullscreen,
+    const SingleActivator(LogicalKeyboardKey.keyM): _toggleMini,
     const SingleActivator(LogicalKeyboardKey.escape): _fullscreen.exit,
     const SingleActivator(LogicalKeyboardKey.keyL): _togglePlaylist,
     const SingleActivator(LogicalKeyboardKey.bracketLeft): _controller.slower,
@@ -151,35 +165,50 @@ class _PlayerPageState extends State<PlayerPage> {
       child: Focus(
         focusNode: _focusNode,
         autofocus: true,
-        child: Scaffold(
-          body: DropTarget(
-            onDragEntered: (_) => setState(() => _dragging = true),
-            onDragExited: (_) => setState(() => _dragging = false),
-            onDragDone: _onDrop,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ListenableBuilder(
-                  listenable: _fullscreen,
-                  builder: (context, _) => _fullscreen.isFullscreen
-                      // Fullscreen: video only, controls float on top.
-                      ? FullscreenView(
-                          video: VideoView(
-                            controller: _controller,
-                            controlsOverlap: true,
-                          ),
-                          controls: ControlsBar(
-                            controller: _controller,
-                            fullscreen: _fullscreen,
-                            transparent: true,
-                          ),
-                        )
-                      : _buildLayout(video, controls, playlist),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_fullscreen, _mini]),
+          builder: (context, _) {
+            // Also while the window is still growing back, the full player
+            // doesn't fit in there.
+            final mini =
+                _mini.active ||
+                MediaQuery.sizeOf(context).height < MiniPlayerView.height * 2;
+            return Scaffold(
+              // The mini player has round corners.
+              backgroundColor: mini ? Colors.transparent : null,
+              body: DropTarget(
+                onDragEntered: (_) => setState(() => _dragging = true),
+                onDragExited: (_) => setState(() => _dragging = false),
+                onDragDone: _onDrop,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (mini)
+                      MiniPlayerView(
+                        controller: _controller,
+                        onExpand: _toggleMini,
+                      )
+                    else
+                      _fullscreen.isFullscreen
+                          // Fullscreen: video only, controls float on top.
+                          ? FullscreenView(
+                              video: VideoView(
+                                controller: _controller,
+                                controlsOverlap: true,
+                              ),
+                              controls: ControlsBar(
+                                controller: _controller,
+                                fullscreen: _fullscreen,
+                                transparent: true,
+                              ),
+                            )
+                          : _buildLayout(video, controls, playlist),
+                    if (_dragging) const _DropOverlay(),
+                  ],
                 ),
-                if (_dragging) const _DropOverlay(),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
       ),
     );

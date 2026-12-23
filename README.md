@@ -44,6 +44,12 @@ Flutter UI (lib/ui)  ──>  PlayerController + PlaylistController (lib/player)
 - Equalizer gains are saved in `~/.config/lplayer/settings.json`
   (`~/Library/Application Support` on macOS, `%APPDATA%` on Windows).
 
+- The mini player (button in the title bar) is the same window made small and
+  borderless by `linux/runner/mini_window.cc`. Its bars move with the music and
+  are the seek bar at the same time.
+  Wayland doesn't let apps keep themselves on top: right click the mini player
+  and pick "Always on Top".
+
 ## Setup (Linux)
 
 ```sh
@@ -71,3 +77,4 @@ flutter_rust_bridge_codegen generate
 | F | Fullscreen on / off |
 | Esc | Exit fullscreen |
 | L | Show / hide playlist |
+| M | Mini player on / off |

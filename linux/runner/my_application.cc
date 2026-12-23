@@ -6,10 +6,17 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "mini_window.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+
+  // Talks to MiniPlayerController on the Dart side.
+  FlMethodChannel* window_channel;
+  GtkWindow* window;
+  FlView* view;
+  MiniWindow mini_window;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -17,6 +24,52 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+static void set_view_background(FlView* view, const gchar* color) {
+  GdkRGBA rgba;
+  gdk_rgba_parse(&rgba, color);
+  fl_view_set_background_color(view, &rgba);
+}
+
+// Called when Dart calls a method on the window channel.
+static void window_method_cb(FlMethodChannel* channel,
+                             FlMethodCall* method_call,
+                             gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  FlValue* args = fl_method_call_get_args(method_call);
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (self->window == nullptr ||
+      g_strcmp0(fl_method_call_get_name(method_call), "setMiniPlayer") != 0 ||
+      fl_value_get_type(args) != FL_VALUE_TYPE_BOOL) {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  } else {
+    if (fl_value_get_bool(args)) {
+      // The mini player has round corners.
+      set_view_background(self->view, "rgba(0,0,0,0)");
+      mini_window_enter(&self->mini_window, self->window);
+    } else {
+      set_view_background(self->view, "#000000");
+      mini_window_leave(&self->mini_window, self->window);
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  }
+  fl_method_call_respond(method_call, response, nullptr);
+}
+
+// Called when the mini player button in the title bar is clicked.
+static void mini_button_cb(MyApplication* self) {
+  if (self->window_channel != nullptr) {
+    fl_method_channel_invoke_method(self->window_channel, "toggleMiniPlayer",
+                                    nullptr, nullptr, nullptr, nullptr);
+  }
+}
+
+static void window_destroy_cb(MyApplication* self) {
+  mini_window_cancel(&self->mini_window);
+  g_clear_object(&self->window_channel);
+  self->window = nullptr;
+  self->view = nullptr;
 }
 
 // Implements GApplication::activate.
@@ -48,6 +101,20 @@ static void my_application_activate(GApplication* application) {
     gtk_header_bar_set_title(header_bar, "lplayer");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
+
+    // Sits right next to minimize, maximize and close.
+    GtkWidget* mini_button = gtk_button_new_from_icon_name(
+        "view-restore-symbolic", GTK_ICON_SIZE_MENU);
+    gtk_widget_set_tooltip_text(mini_button, "Mini player (M)");
+    gtk_widget_set_valign(mini_button, GTK_ALIGN_CENTER);
+    // Keyboard shortcuts only work while the Flutter view has the focus.
+    gtk_widget_set_can_focus(mini_button, FALSE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(mini_button),
+                                "titlebutton");
+    g_signal_connect_swapped(mini_button, "clicked",
+                             G_CALLBACK(mini_button_cb), self);
+    gtk_widget_show(mini_button);
+    gtk_header_bar_pack_end(header_bar, mini_button);
   } else {
     gtk_window_set_title(window, "lplayer");
   }
@@ -59,11 +126,7 @@ static void my_application_activate(GApplication* application) {
       project, self->dart_entrypoint_arguments);
 
   FlView* view = fl_view_new(project);
-  GdkRGBA background_color;
-  // Background defaults to black, override it here if necessary, e.g. #00000000
-  // for transparent.
-  gdk_rgba_parse(&background_color, "#000000");
-  fl_view_set_background_color(view, &background_color);
+  set_view_background(view, "#000000");
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
@@ -74,6 +137,17 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  self->window = window;
+  self->view = view;
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->window_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "lplayer/window", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->window_channel,
+                                            window_method_cb, self, nullptr);
+  g_signal_connect_swapped(window, "destroy", G_CALLBACK(window_destroy_cb),
+                           self);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -121,6 +195,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->window_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
