@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=L-Player
+Comment=Play video and music
+Exec=lplayer
+Icon=com.example.lplayer
+Terminal=false
+Categories=AudioVideo;Audio;Video;Player;
+Keywords=video;music;audio;player;
+StartupNotify=true
+StartupWMClass=com.example.lplayer

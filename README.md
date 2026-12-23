@@ -70,6 +70,13 @@ flutter pub get
 flutter run -d linux
 ```
 
+To make a `.deb` (ends up in `build/deb`):
+
+```sh
+flutter build linux --release
+linux/packaging/build_deb.sh
+```
+
 After changing the public API in `rust/src/api/`, regenerate the bindings:
 
 ```sh
