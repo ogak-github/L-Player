@@ -409,8 +409,26 @@ impl Mpv {
             ("input-vo-keyboard", "no"),
             // Pick up subtitles next to the video with a similar name.
             ("sub-auto", "fuzzy"),
+            // Read-ahead and rewind buffer of streams, 150 + 50 MiB by default.
+            ("demuxer-max-bytes", "48MiB"),
+            ("demuxer-max-back-bytes", "16MiB"),
         ] {
             mpv.set_option(name, value)?;
+        }
+        // mpv's own UI scripts, each one is a thread with a Lua state. Which
+        // ones exist depends on the mpv version, so errors don't matter.
+        // `ytdl` stays on, it opens links to video sites.
+        for name in [
+            "load-stats-overlay",
+            "load-console",
+            "load-osd-console",
+            "load-select",
+            "load-positioning",
+            "load-commands",
+            "load-context-menu",
+            "load-auto-profiles",
+        ] {
+            let _ = mpv.set_option(name, "no");
         }
         check(unsafe { mpv_initialize(mpv.0) }, "mpv_initialize")?;
 
