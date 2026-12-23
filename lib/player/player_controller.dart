@@ -8,6 +8,8 @@ import 'package:irondash_engine_context/irondash_engine_context.dart';
 
 import '../src/rust/api/player.dart';
 import 'equalizer_controller.dart';
+import 'json_file.dart';
+import 'lyrics_controller.dart';
 import 'playlist.dart';
 import 'playlist_store.dart';
 import 'settings_store.dart';
@@ -30,6 +32,11 @@ class PlayerController extends ChangeNotifier {
       apply: (gains) => _run(() => _player.setEqualizer(gains: gains)),
     );
     visualizer = VisualizerSettings(settings);
+    final folder = JsonFile.appFolder();
+    lyrics = LyricsController(
+      settings,
+      folder: folder == null ? null : '$folder/lyrics',
+    );
     _events = _player.events().listen(_onEvent);
     playlist.addListener(_updateMusicMode);
   }
@@ -50,6 +57,7 @@ class PlayerController extends ChangeNotifier {
   PlaylistStore? _playlistStore;
   late final EqualizerController equalizer;
   late final VisualizerSettings visualizer;
+  late final LyricsController lyrics;
 
   /// Loudness per frequency band while music plays, for the visualizer.
   late final Stream<AudioLevels> audioLevels = _player
@@ -105,6 +113,13 @@ class PlayerController extends ChangeNotifier {
           playlist.setDetails({
             item.uri: (duration: event.state.duration, music: null),
           });
+        }
+        if (item != null && event.state.isMusic) {
+          lyrics.load(
+            Song.of(item.uri, event.state.music, event.state.duration),
+          );
+        } else {
+          lyrics.clear();
         }
       case PlayerEventKind.stateChanged:
         break;
@@ -391,6 +406,7 @@ class PlayerController extends ChangeNotifier {
     _musicMode.dispose();
     equalizer.dispose();
     visualizer.dispose();
+    lyrics.dispose();
     _playlistStore?.dispose();
     playlist.dispose();
     _player.dispose();

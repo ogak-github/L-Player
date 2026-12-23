@@ -50,6 +50,11 @@ Flutter UI (lib/ui)  ──>  PlayerController + PlaylistController (lib/player)
   a pipe, and the UI shows them when that moment is audible.
 - Equalizer gains and the look of the visualizer are saved in `~/.config/lplayer/settings.json`
   (`~/Library/Application Support` on macOS, `%APPDATA%` on Windows).
+- Lyrics below the cover come from the first place that has them: a `.lrc` file
+  with the same name next to the song, earlier downloads in
+  `~/.config/lplayer/lyrics`, then [LRCLIB](https://lrclib.net). Searching sends
+  the title, artist and duration there, it can be turned off in the lyrics menu.
+  Lines with times follow the music and seek when clicked.
 
 - The mini player (button in the title bar) is the same window made small and
   borderless by `linux/runner/mini_window.cc`. Its bars move with the music and

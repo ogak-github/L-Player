@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:lplayer/player/equalizer_controller.dart';
+import 'package:lplayer/player/lyrics_controller.dart';
 import 'package:lplayer/player/player_controller.dart';
 import 'package:lplayer/player/playlist.dart';
 import 'package:lplayer/player/settings_store.dart';
@@ -16,6 +17,17 @@ class FakeController implements PlayerController {
   final EqualizerController equalizer;
   @override
   final visualizer = VisualizerSettings(SettingsStore.inMemory());
+
+  /// What the online search finds.
+  FoundLyrics? found;
+
+  /// Makes the online search fail.
+  Exception? searchError;
+  @override
+  late final lyrics = LyricsController(
+    SettingsStore.inMemory(),
+    search: (_) async => searchError == null ? found : throw searchError!,
+  );
   @override
   final playlist = PlaylistController();
   @override

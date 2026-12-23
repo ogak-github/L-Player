@@ -5,10 +5,11 @@ import 'package:flutter/material.dart';
 import '../player/player_controller.dart';
 import 'cover_art.dart';
 import 'equalizer_view.dart';
+import 'lyrics_view.dart';
 import 'visualizer.dart';
 
-/// Shown instead of the video for audio files: cover art, tags, spectrum bars and
-/// equalizer. The equalizer always sits right below the bars, everything else
+/// Shown instead of the video for audio files: cover art, lyrics, tags, spectrum
+/// bars and equalizer. The equalizer always sits right below the bars, everything else
 /// moves around to fit the available space.
 class MusicView extends StatelessWidget {
   const MusicView({
@@ -27,6 +28,9 @@ class MusicView extends StatelessWidget {
 
   /// Stops the content from getting lost on huge screens.
   static const _maxContentWidth = 1400.0;
+
+  /// Embedded covers are often small and get blurry when they are scaled up.
+  static const _maxCover = 240.0;
 
   @override
   Widget build(BuildContext context) {
@@ -80,43 +84,47 @@ class MusicView extends StatelessWidget {
       return _buildWide(size);
     }
     if (size.height >= 640) return _buildTall(size);
-    return _buildCompact();
+    return _buildCompact(size);
   }
 
   Widget get _visualizer => Visualizer(controller: controller);
+  Widget get _lyrics => LyricsView(controller: controller);
   Widget get _equalizer => EqualizerView(equalizer: controller.equalizer);
 
-  /// Cover on the left, everything else next to it.
+  /// Cover and lyrics on the left, everything else next to them. Both sides use
+  /// the full height, so they start and end at the same line.
   Widget _buildWide(Size size) {
     final padding = size.width >= 1000 ? 40.0 : 24.0;
-    final cover = min(size.height - padding * 2, size.width * 0.36);
+    final width = size.width * 0.42;
+    final height = size.height - padding * 2;
+    final cover = min(height * 0.4, _maxCover);
     return Padding(
       padding: EdgeInsets.all(padding),
       child: Row(
         children: [
-          SizedBox.square(
-            dimension: cover,
-            child: CoverArt(controller: controller),
+          SizedBox(
+            width: width,
+            child: Column(
+              children: [
+                SizedBox.square(
+                  dimension: cover,
+                  child: CoverArt(controller: controller),
+                ),
+                const SizedBox(height: 16),
+                Expanded(child: _lyrics),
+              ],
+            ),
           ),
           SizedBox(width: padding),
           Expanded(
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _Tags(controller: controller, large: size.height >= 480),
                 const SizedBox(height: 16),
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 260),
-                    child: _visualizer,
-                  ),
-                ),
+                Expanded(child: _visualizer),
                 const SizedBox(height: 16),
-                SizedBox(
-                  height: (size.height * 0.34).clamp(160.0, 260.0),
-                  child: _equalizer,
-                ),
+                SizedBox(height: max(height * 0.38, 160), child: _equalizer),
               ],
             ),
           ),
@@ -125,22 +133,20 @@ class MusicView extends StatelessWidget {
     );
   }
 
-  /// Everything stacked and centered, the cover takes what is left.
+  /// Everything stacked and centered, the lyrics take what is left.
   Widget _buildTall(Size size) {
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Center(
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: CoverArt(controller: controller),
-              ),
-            ),
+          SizedBox(
+            height: min(80 + (size.height - 640) * 0.3, _maxCover),
+            child: CoverArt(controller: controller),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          Expanded(child: _lyrics),
+          const SizedBox(height: 12),
           _Tags(controller: controller, large: true, centered: true),
           const SizedBox(height: 16),
           SizedBox(height: size.height * 0.14, child: _visualizer),
@@ -152,7 +158,7 @@ class MusicView extends StatelessWidget {
   }
 
   /// Small cover beside the tags, for when height is scarce.
-  Widget _buildCompact() {
+  Widget _buildCompact(Size size) {
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -181,6 +187,11 @@ class MusicView extends StatelessWidget {
               ],
             ),
           ),
+          // Lower than this there is no room for lyrics.
+          if (size.height >= 400) ...[
+            const SizedBox(height: 12),
+            SizedBox(height: 44 + (size.height - 400) * 0.6, child: _lyrics),
+          ],
           const SizedBox(height: 12),
           Expanded(child: _visualizer),
           const SizedBox(height: 12),

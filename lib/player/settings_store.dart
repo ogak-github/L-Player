@@ -20,6 +20,8 @@ class SettingsStore {
   static const _customEqualizerKey = 'equalizerCustom';
   static const _waveStyleKey = 'waveStyle';
   static const _wavePaletteKey = 'wavePalette';
+  static const _onlineLyricsKey = 'onlineLyrics';
+  static const _lyricsDelaysKey = 'lyricsDelays';
 
   /// Saved gains in dB, null when there are none for exactly [bands] bands.
   List<double>? equalizer(int bands) => _gains(_equalizerKey, bands);
@@ -52,6 +54,35 @@ class SettingsStore {
   Future<void> saveWave({required String style, required String palette}) {
     _values[_waveStyleKey] = style;
     _values[_wavePaletteKey] = palette;
+    return _file.save();
+  }
+
+  /// Whether lyrics may be searched on the internet.
+  bool get onlineLyrics => _values[_onlineLyricsKey] != false;
+
+  Future<void> saveOnlineLyrics(bool value) {
+    _values[_onlineLyricsKey] = value;
+    return _file.save();
+  }
+
+  /// Seconds the lyrics of the file [uri] are shown later than they say.
+  double lyricsDelay(String uri) {
+    final delays = _values[_lyricsDelaysKey];
+    final delay = delays is Map ? delays[uri] : null;
+    return delay is num ? delay.toDouble() : 0;
+  }
+
+  Future<void> saveLyricsDelay(String uri, double delay) {
+    final saved = _values[_lyricsDelaysKey];
+    final delays = <String, Object?>{
+      if (saved is Map<String, Object?>) ...saved,
+    };
+    if (delay == 0) {
+      delays.remove(uri);
+    } else {
+      delays[uri] = delay;
+    }
+    _values[_lyricsDelaysKey] = delays;
     return _file.save();
   }
 }

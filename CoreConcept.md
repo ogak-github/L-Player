@@ -22,3 +22,6 @@ Features:
 12. Mini player (Linux): window kecil dengan cover, tombol utama, dan bar musik yang sekaligus jadi seek bar.
 13. Rendering video pakai GPU di Linux, otomatis pindah ke CPU kalau GPU tidak bisa dipakai.
 14. Shortcut keyboard, daftarnya ada di `README.md`.
+15. Lirik di bawah cover art, jalan mengikuti lagu:
+    - Diambil dari file `.lrc` di sebelah lagu, simpanan sebelumnya, atau online dari LRCLIB (bisa dimatikan).
+    - Klik baris untuk lompat ke bagian itu, waktunya bisa digeser per 0,5 detik.
