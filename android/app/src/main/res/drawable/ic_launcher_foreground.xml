@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same shapes as assets/icon.svg, scaled to fit the adaptive icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1310"
+    android:viewportHeight="1310">
+    <group android:translateX="143" android:translateY="143">
+        <path
+            android:pathData="M312,272 V612 A140,140 0 0 0 452,752 H712"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="120"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FFC857"
+            android:pathData="M492,330 V570 L700,450 Z"
+            android:strokeColor="#FFC857"
+            android:strokeWidth="48"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

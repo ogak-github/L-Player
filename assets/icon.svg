@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1024" y2="1024">
+      <stop offset="0" stop-color="#5B8CFF"/>
+      <stop offset="1" stop-color="#2F49D1"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <!-- Letter L with a rounded bend -->
+  <path d="M312 272 V612 A140 140 0 0 0 452 752 H712" fill="none" stroke="#FFFFFF" stroke-width="120" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Play triangle nested in the bend -->
+  <path d="M492 330 V570 L700 450 Z" fill="#FFC857" stroke="#FFC857" stroke-width="48" stroke-linejoin="round"/>
+</svg>
