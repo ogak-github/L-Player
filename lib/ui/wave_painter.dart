@@ -87,10 +87,11 @@ class WavePainter extends CustomPainter {
   /// Styles that grow up from the bottom, the others from the middle.
   bool get _fromBottom => switch (style) {
     WaveStyle.bars ||
-    WaveStyle.spikes ||
-    WaveStyle.skyline ||
-    WaveStyle.ripples ||
-    WaveStyle.pixels => true,
+    WaveStyle.pixels ||
+    WaveStyle.reflection ||
+    WaveStyle.towers ||
+    WaveStyle.cascade ||
+    WaveStyle.chevrons => true,
     _ => false,
   };
 
@@ -107,79 +108,33 @@ class WavePainter extends CustomPainter {
       ..strokeWidth = _stroke
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
-    // Styles that slide are cut off at the sides.
+    // Styles that slide are cut off at the edges.
     canvas.clipRect(Offset.zero & area);
     switch (style) {
       case WaveStyle.bars:
         _bars(canvas, area, fill);
-      case WaveStyle.pulse:
-        // Travels to the right.
-        _baseline(canvas, area, line);
-        final count = _odd(area, 44);
-        canvas.drawPath(
-          _wave(area, (x) => _level(x) * sin(pi * x * count - time * 6)),
-          line,
-        );
-      case WaveStyle.spikes:
-        _spikes(canvas, area, fill);
-      case WaveStyle.echo:
-        _echo(canvas, area, line);
-      case WaveStyle.thorns:
-        _thorns(canvas, area, fill);
-      case WaveStyle.harmonic:
-        // Stands still like a plucked string and swings through the middle.
-        _baseline(canvas, area, line);
-        final count = _odd(area, 90) + 1;
-        for (var i = 0; i < 5; i++) {
-          final swing = cos(time * 3.5 - i * 0.45);
-          canvas.drawPath(
-            _wave(area, (x) => _level(x) * swing * sin(pi * x * count)),
-            line,
-          );
-        }
-      case WaveStyle.skyline:
-        _skyline(canvas, area, fill);
-      case WaveStyle.ripples:
-        _ripples(canvas, area, line);
-      case WaveStyle.lava:
-        // Slow blobs, the upper and lower half flow in opposite directions.
-        final count = _count(area, 48);
-        for (final side in const [1, -1]) {
-          canvas.drawPath(
-            _wave(
-              area,
-              (x) => side * _level(x) * _swell(x * count - side * time * 0.6),
-            )..close(),
-            fill,
-          );
-        }
       case WaveStyle.needles:
         _needles(canvas, area, line);
-      case WaveStyle.buzz:
-        _buzz(canvas, area, line);
-      case WaveStyle.strings:
-        // A ribbon of strings that keeps twisting around its own axis.
-        final count = _count(area, 70);
-        for (var i = -4; i <= 4; i++) {
-          canvas.drawPath(
-            _wave(
-              area,
-              (x) =>
-                  _level(x) *
-                  _swell(x * count) *
-                  sin(i * 0.35 + x * 4 - time * 1.8),
-            ),
-            line,
-          );
-        }
-      case WaveStyle.tides:
-        _tides(canvas, area, fill, line);
-      case WaveStyle.petals:
-        _petals(canvas, area, fill);
       case WaveStyle.pixels:
         _pixels(canvas, area, fill);
       case WaveStyle.mosaic:
         _mosaic(canvas, area, fill);
+      case WaveStyle.capsules:
+        _capsules(canvas, area, fill);
+      case WaveStyle.reflection:
+        _reflection(canvas, area, shader);
+      case WaveStyle.towers:
+        _towers(canvas, area, fill);
+      case WaveStyle.cascade:
+        _cascade(canvas, area, shader);
+      case WaveStyle.halftone:
+        _halftone(canvas, area, line);
+      case WaveStyle.chevrons:
+        _chevrons(canvas, area, line);
+      case WaveStyle.crystals:
+        _crystals(canvas, area, fill);
+      case WaveStyle.helix:
+        _helix(canvas, area, shader);
     }
   }
 
@@ -205,16 +160,10 @@ class WavePainter extends CustomPainter {
   static int _count(Size size, double spacing) =>
       max(3, (size.width / spacing).round());
 
-  /// Odd counts make waves start and end in the same direction.
-  static int _odd(Size size, double spacing) => _count(size, spacing) | 1;
-
   double get time => levels.time;
 
   /// Level at [x] from 0 to 1, never completely flat.
   double _level(double x) => max(0.04, levels.at(x));
-
-  /// Swells once per unit of [x], never completely thin.
-  static double _swell(double x) => 0.15 + 0.85 * pow(sin(x * pi), 2);
 
   /// Fixed pseudo random factor so neighbouring shapes differ in height.
   static double _uneven(int index) => 0.6 + 0.4 * ((index * 37 % 11) / 10);
@@ -225,89 +174,6 @@ class WavePainter extends CustomPainter {
       Rect.fromLTWH(0, y - 0.5, size.width, 1),
       Paint()..shader = line.shader,
     );
-  }
-
-  /// Line from left to right at [height] for x from 0 to 1. Heights go from -1
-  /// (bottom) to 1 (top) and fade out at both ends.
-  Path _wave(Size size, double Function(double x) height) {
-    final middle = size.height / 2;
-    final reach = middle - _stroke;
-    final fade = min(0.5, 16 / size.width);
-    final steps = max(8, (size.width / 2).ceil());
-    final path = Path()..moveTo(0, middle);
-    for (var step = 1; step < steps; step++) {
-      final x = step / steps;
-      final edge = sin(min(1.0, min(x, 1 - x) / fade) * pi / 2);
-      path.lineTo(x * size.width, middle - height(x) * edge * reach);
-    }
-    return path..lineTo(size.width, middle);
-  }
-
-  /// Waves that leave the center to both sides, with a late, smaller echo.
-  void _echo(Canvas canvas, Size size, Paint line) {
-    _baseline(canvas, size, line);
-    final count = _odd(size, 26);
-    final late = levels.before(0.2);
-    double swing(double x, double delay) {
-      // Rounded off so there is no kink in the center.
-      final distance = sqrt(pow(x - 0.5, 2) + 0.0004);
-      return cos(pi * distance * count - time * 6 + delay);
-    }
-
-    canvas
-      ..drawPath(_wave(size, (x) => _level(x) * swing(x, 0)), line)
-      ..drawPath(
-        _wave(
-          size,
-          (x) => 0.4 * max(0.04, SmoothedLevels.blend(late, x)) * swing(x, 2),
-        ),
-        line,
-      );
-  }
-
-  /// Stays in place but trembles, every half wave at random.
-  void _buzz(Canvas canvas, Size size, Paint line) {
-    _baseline(canvas, size, line);
-    final count = _odd(size, 8);
-    final beat = time * 12;
-    final step = beat.floor();
-    canvas.drawPath(
-      _wave(size, (x) {
-        final index = (x * count).floor();
-        final height = ui.lerpDouble(
-          _random(index, step),
-          _random(index, step + 1),
-          beat - step,
-        )!;
-        return _level(x) * height * sin(pi * x * count);
-      }),
-      line,
-    );
-  }
-
-  /// Random number from 0.5 to 1 that is always the same for [index] and [step].
-  static double _random(int index, int step) {
-    final value = sin(index * 12.9898 + (step % 1000) * 78.233) * 43758.5453;
-    return 0.5 + 0.5 * (value - value.floorToDouble());
-  }
-
-  /// Pointed shape with a wide foot, from [base] towards [tip]. The tip is
-  /// [lean] pixels off to the side.
-  static void _addSpike(
-    Path path,
-    double x,
-    double width,
-    double base,
-    double tip, {
-    double lean = 0,
-  }) {
-    final waist = base + (tip - base) * 0.35;
-    final bend = x + lean * 0.2;
-    path
-      ..moveTo(x - width / 2, base)
-      ..quadraticBezierTo(bend - width * 0.18, waist, x + lean, tip)
-      ..quadraticBezierTo(bend + width * 0.18, waist, x + width / 2, base)
-      ..close();
   }
 
   void _bars(Canvas canvas, Size size, Paint fill) {
@@ -336,93 +202,6 @@ class WavePainter extends CustomPainter {
     }
   }
 
-  /// Sways like grass in the wind.
-  void _spikes(Canvas canvas, Size size, Paint fill) {
-    final count = _count(size, 24);
-    final slot = size.width / count;
-    final bottom = size.height - _stroke;
-    final path = Path()..addRect(Rect.fromLTWH(0, bottom, size.width, _stroke));
-    for (var i = 0; i < count; i++) {
-      final level = _level((i + 0.5) / count);
-      _addSpike(
-        path,
-        (i + 0.5) * slot,
-        slot * 0.8,
-        bottom,
-        bottom * (1 - level),
-        lean: sin(time * 3 - i * 0.5) * level * slot * 0.6,
-      );
-    }
-    canvas.drawPath(path, fill);
-  }
-
-  /// Two rows of teeth that slide past each other.
-  void _thorns(Canvas canvas, Size size, Paint fill) {
-    final count = _count(size, 26);
-    final slot = size.width / count;
-    final middle = size.height / 2;
-    final shift = time * 0.9 % 1;
-    final path = Path();
-    for (var i = -1; i <= count; i++) {
-      final up = i + 0.5 + shift;
-      final down = i + 1 - shift;
-      final reachUp = _level(up / count) * (middle - 2);
-      final reachDown = _level(down / count) * (middle - 2) * 0.8;
-      _addSpike(path, up * slot, slot, middle - 1.5, middle - reachUp - 2);
-      _addSpike(path, down * slot, slot, middle + 1.5, middle + reachDown + 2);
-    }
-    canvas.drawPath(path, fill);
-  }
-
-  /// Houses that pass by like seen from a train.
-  void _skyline(Canvas canvas, Size size, Paint fill) {
-    final count = _count(size, 14);
-    final slot = size.width / count;
-    final radius = Radius.circular(slot / 2);
-    final path = Path();
-    final travelled = time * 2.5;
-    final first = travelled.floor();
-    for (var house = first; house <= first + count; house++) {
-      final i = house - travelled;
-      final level = _level((i + 0.5) / count) * (house.isEven ? 1 : 0.68);
-      final height = max(4.0, level * size.height);
-      path.addRRect(
-        RRect.fromRectAndCorners(
-          // Overlaps the next one a little so no gap shines through.
-          Rect.fromLTWH(i * slot, size.height - height, slot + 0.5, height),
-          topLeft: radius,
-          topRight: radius,
-        ),
-      );
-    }
-    canvas.drawPath(path, fill);
-  }
-
-  /// The front line shows the music now, the ones behind it what was before, so
-  /// every beat rolls away to the back.
-  void _ripples(Canvas canvas, Size size, Paint line) {
-    const lines = 6;
-    final count = _odd(size, 100);
-    final slot = size.width / count;
-    // The lines share the lower part, the waves rise above it.
-    final gap = size.height * 0.5 / lines;
-    final reach = size.height * 0.5 - _stroke;
-    final steps = (size.width / 3).ceil();
-    for (var n = 0; n < lines; n++) {
-      final base = size.height - _stroke - n * gap;
-      final past = levels.before(n * 0.08);
-      final path = Path();
-      for (var step = 0; step <= steps; step++) {
-        final x = step / steps * size.width;
-        final level = max(0.04, SmoothedLevels.blend(past, x / size.width));
-        final swell = pow(sin((x / slot - n * 0.1 + time * 0.3) * pi), 2);
-        final y = base - level * swell * reach;
-        step == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
-      }
-      canvas.drawPath(path, line);
-    }
-  }
-
   /// Gusts run through the needles from left to right.
   void _needles(Canvas canvas, Size size, Paint line) {
     _baseline(canvas, size, line);
@@ -440,46 +219,6 @@ class WavePainter extends CustomPainter {
         ..lineTo(x, middle + reach);
     }
     canvas.drawPath(path, line);
-  }
-
-  /// Filled waves roll to the right, an outline comes back to the left.
-  void _tides(Canvas canvas, Size size, Paint fill, Paint line) {
-    _baseline(canvas, size, line);
-    final count = _odd(size, 40);
-    canvas
-      ..drawPath(
-        _wave(size, (x) => _level(x) * max(0, sin(pi * x * count - time * 3)))
-          ..close(),
-        fill,
-      )
-      ..drawPath(
-        _wave(size, (x) => _level(x) * sin(pi * x * count + time * 3)),
-        line,
-      );
-  }
-
-  /// Every petal turns around its own axis, one after the other.
-  void _petals(Canvas canvas, Size size, Paint fill) {
-    final count = _count(size, 20);
-    final slot = size.width / count;
-    final middle = size.height / 2;
-    final path = Path();
-    for (var i = 0; i < count; i++) {
-      final x = (i + 0.5) * slot;
-      final reach = _level((i + 0.5) / count) * (middle - 2);
-      final width = slot * 0.85 * max(0.12, cos(time * 2 - i * 0.4).abs());
-      for (final direction in const [-1, 1]) {
-        final base = middle + direction * 1.5;
-        final tip = base + direction * reach;
-        final bulge = base + direction * reach * 0.45;
-        path
-          ..moveTo(x - width / 2, base)
-          ..quadraticBezierTo(x - width / 2, bulge, x, tip)
-          ..quadraticBezierTo(x + width / 2, bulge, x + width / 2, base)
-          ..close();
-      }
-    }
-    canvas.drawPath(path, fill);
   }
 
   /// Stacks with a loose pixel on top that stays up and then falls down.
@@ -542,6 +281,301 @@ class WavePainter extends CustomPainter {
       }
     }
     canvas.drawPath(path, fill);
+  }
+
+  /// The colors of the wave, see-through by [opacity].
+  static Paint _faded(ui.Shader shader, double opacity) => Paint()
+    ..shader = shader
+    ..color = Colors.black.withValues(alpha: opacity);
+
+  /// Light and shadow on top of any color.
+  static Paint _tint(Color color, double opacity) =>
+      Paint()..color = color.withValues(alpha: opacity);
+
+  /// Thick pills with a cap on both ends that floats away on every beat.
+  void _capsules(Canvas canvas, Size size, Paint fill) {
+    const cap = 3.0;
+    const gap = 2.0;
+    final count = _count(size, 13);
+    final slot = size.width / count;
+    final width = slot * 0.58;
+    final middle = size.height / 2;
+    final room = middle - cap - gap;
+    final path = Path();
+    for (var i = 0; i < count; i++) {
+      final x = (i + 0.5) / count;
+      final left = i * slot + (slot - width) / 2;
+      final gust = 0.85 + 0.15 * sin(i * 0.5 - time * 4);
+      final reach = max(width / 2, _level(x) * _uneven(i) * gust * room);
+      final peak = max(reach, levels.peakAt(x) * _uneven(i) * room) + gap;
+      path
+        ..addRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(left, middle - reach, width, reach * 2),
+            Radius.circular(width / 2),
+          ),
+        )
+        ..addRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(left, middle - peak - cap, width, cap),
+            const Radius.circular(cap / 2),
+          ),
+        )
+        ..addRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(left, middle + peak, width, cap),
+            const Radius.circular(cap / 2),
+          ),
+        );
+    }
+    canvas.drawPath(path, fill);
+  }
+
+  /// Bars at the shore, the water below mirrors them in wobbling stripes.
+  void _reflection(Canvas canvas, Size size, ui.Shader shader) {
+    const stripe = 2.0;
+    const step = 3.5;
+    final count = _count(size, 12);
+    final slot = size.width / count;
+    final width = slot * 0.68;
+    final shore = size.height * 0.68;
+    final depth = size.height - shore;
+    final radius = Radius.circular(min(4, width / 2));
+    final heights = [
+      for (var i = 0; i < count; i++)
+        max(3.0, _level((i + 0.5) / count) * shore),
+    ];
+    final bars = Path();
+    for (var i = 0; i < count; i++) {
+      bars.addRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTWH(
+            i * slot + (slot - width) / 2,
+            shore - heights[i],
+            width,
+            heights[i],
+          ),
+          topLeft: radius,
+          topRight: radius,
+        ),
+      );
+    }
+    canvas.drawPath(bars, _faded(shader, 1));
+    for (var down = 2.0; down + stripe <= depth; down += step) {
+      final wobble = sin(time * 4 - down * 0.45) * (0.8 + down * 0.09);
+      final stripes = Path();
+      for (var i = 0; i < count; i++) {
+        if (heights[i] / shore * depth < down) continue;
+        stripes.addRect(
+          Rect.fromLTWH(
+            i * slot + (slot - width) / 2 + wobble,
+            shore + down,
+            width,
+            stripe,
+          ),
+        );
+      }
+      canvas.drawPath(stripes, _faded(shader, 0.65 - 0.5 * down / depth));
+    }
+  }
+
+  /// Solid blocks, lit from above.
+  void _towers(Canvas canvas, Size size, Paint fill) {
+    final count = _count(size, 20);
+    final slot = size.width / count;
+    final width = slot * 0.6;
+    final depth = slot * 0.28;
+    final rise = depth * 0.7;
+    final bottom = size.height;
+    final blocks = Path();
+    final tops = Path();
+    final sides = Path();
+    for (var i = 0; i < count; i++) {
+      final left = i * slot + (slot - width - depth) / 2;
+      final right = left + width;
+      final top =
+          bottom - max(2.0, _level((i + 0.5) / count) * (bottom - rise));
+      blocks.addPolygon([
+        Offset(left, bottom),
+        Offset(left, top),
+        Offset(left + depth, top - rise),
+        Offset(right + depth, top - rise),
+        Offset(right + depth, bottom - rise),
+        Offset(right, bottom),
+      ], true);
+      tops.addPolygon([
+        Offset(left, top),
+        Offset(left + depth, top - rise),
+        Offset(right + depth, top - rise),
+        Offset(right, top),
+      ], true);
+      sides.addPolygon([
+        Offset(right, top),
+        Offset(right + depth, top - rise),
+        Offset(right + depth, bottom - rise),
+        Offset(right, bottom),
+      ], true);
+    }
+    canvas
+      ..drawPath(blocks, fill)
+      ..drawPath(tops, _tint(Colors.white, 0.45))
+      ..drawPath(sides, _tint(Colors.black, 0.45));
+  }
+
+  /// The front row shows the music now, the rows behind it what was before, so
+  /// every beat rolls away to the back.
+  void _cascade(Canvas canvas, Size size, ui.Shader shader) {
+    const rows = 5;
+    final count = _count(size, 14);
+    final slot = size.width / count;
+    final gap = size.height * 0.07;
+    final reach = size.height - gap * (rows - 1);
+    for (var row = rows - 1; row >= 0; row--) {
+      final past = levels.before(row * 0.08);
+      // Bars further away are narrower.
+      final width = slot * (0.66 - row * 0.07);
+      final left = (slot - width) / 2;
+      final base = size.height - row * gap;
+      final path = Path();
+      for (var i = 0; i < count; i++) {
+        final level = SmoothedLevels.blend(past, (i + 0.5) / count);
+        final height = max(2.0, level * reach);
+        path.addRect(
+          Rect.fromLTWH(left + i * slot, base - height, width, height),
+        );
+      }
+      canvas.drawPath(path, _faded(shader, row == 0 ? 1 : 0.5 - row * 0.09));
+    }
+  }
+
+  /// Printed dots that shrink away from the middle, a shimmer runs through.
+  void _halftone(Canvas canvas, Size size, Paint line) {
+    const sizes = 8;
+    final count = _count(size, 7);
+    final cell = size.width / count;
+    final middle = size.height / 2;
+    // Dots of about the same size are drawn together.
+    final dots = List.generate(sizes, (_) => <Offset>[]);
+    for (var i = 0; i < count; i++) {
+      final shimmer = 0.85 + 0.15 * sin(i * 0.35 - time * 4);
+      final level = _level((i + 0.5) / count) * shimmer;
+      // Every other column is moved by half a dot.
+      for (
+        var away = i.isEven ? 0.0 : cell / 2;
+        away + cell / 2 <= middle;
+        away += cell
+      ) {
+        final least = away < cell ? 0.25 : 0.0;
+        final full = ((level - away / middle) * 2.5).clamp(least, 1.0);
+        final index = (full * sizes).ceil() - 1;
+        if (index < 0) break;
+        final x = (i + 0.5) * cell;
+        dots[index].add(Offset(x, middle - away));
+        if (away > 0) dots[index].add(Offset(x, middle + away));
+      }
+    }
+    for (var index = 0; index < sizes; index++) {
+      if (dots[index].isEmpty) continue;
+      line.strokeWidth = cell * 0.95 * (index + 1) / sizes;
+      canvas.drawPoints(ui.PointMode.points, dots[index], line);
+    }
+  }
+
+  /// Arrows climb up and shrink away at the top of the level.
+  void _chevrons(Canvas canvas, Size size, Paint line) {
+    const step = 8.0;
+    final count = _count(size, 20);
+    final slot = size.width / count;
+    final arm = slot * 0.36;
+    final rise = arm * 0.7;
+    final bottom = size.height - _stroke;
+    final room = bottom - rise - _stroke;
+    final path = Path();
+    for (var i = 0; i < count; i++) {
+      final x = (i + 0.5) * slot;
+      final reach = max(step * 1.5, _level((i + 0.5) / count) * room);
+      final shift = (time * 2 + (i.isEven ? 0 : 0.5)) % 1 * step;
+      for (var up = shift - step; up < reach; up += step) {
+        final grown = min(1.0, (reach - up) / step);
+        final foot = bottom - up;
+        path
+          ..moveTo(x - arm * grown, foot)
+          ..lineTo(x, foot - rise * grown)
+          ..lineTo(x + arm * grown, foot);
+      }
+    }
+    canvas.drawPath(path, line..strokeWidth = 2.5);
+  }
+
+  /// Cut gems that turn from side to side and catch the light.
+  void _crystals(Canvas canvas, Size size, Paint fill) {
+    final count = _count(size, 20);
+    final slot = size.width / count;
+    final half = slot * 0.42;
+    final middle = size.height / 2;
+    final gems = Path();
+    final light = Path();
+    final shadow = Path();
+    final darkest = Path();
+    for (var i = 0; i < count; i++) {
+      final x = (i + 0.5) * slot;
+      final reach = max(
+        half * 0.8,
+        _level((i + 0.5) / count) * _uneven(i) * (middle - 1),
+      );
+      final top = Offset(x, middle - reach);
+      final bottom = Offset(x, middle + reach);
+      final left = Offset(x - half, middle);
+      final right = Offset(x + half, middle);
+      // The edge that points at the viewer.
+      final front = Offset(
+        x + half * 0.7 * sin(time * 2 - i * 0.6),
+        middle + min(reach * 0.3, half * 0.5),
+      );
+      gems.addPolygon([top, right, bottom, left], true);
+      light.addPolygon([top, front, left], true);
+      shadow.addPolygon([right, bottom, left, front], true);
+      darkest.addPolygon([right, bottom, front], true);
+    }
+    canvas
+      ..drawPath(gems, fill)
+      ..drawPath(light, _tint(Colors.white, 0.4))
+      ..drawPath(shadow, _tint(Colors.black, 0.25))
+      ..drawPath(darkest, _tint(Colors.black, 0.25));
+  }
+
+  /// Two strands of beads that twist around each other like DNA.
+  void _helix(Canvas canvas, Size size, ui.Shader shader) {
+    const bead = 3.6;
+    final count = _count(size, 10);
+    final slot = size.width / count;
+    final middle = size.height / 2;
+    final rungs = Path();
+    final back = Path();
+    final front = Path();
+    for (var i = 0; i < count; i++) {
+      final x = (i + 0.5) * slot;
+      final reach = _level((i + 0.5) / count) * (middle - bead);
+      final angle = i * 0.4 - time * 2.5;
+      final y = sin(angle) * reach;
+      final near = cos(angle);
+      rungs.addRect(
+        Rect.fromLTRB(x - 0.75, middle - y.abs(), x + 0.75, middle + y.abs()),
+      );
+      for (final side in const [1, -1]) {
+        // Beads that are closer look bigger.
+        (side * near >= 0 ? front : back).addOval(
+          Rect.fromCircle(
+            center: Offset(x, middle + side * y),
+            radius: bead * (0.75 + 0.25 * side * near),
+          ),
+        );
+      }
+    }
+    canvas
+      ..drawPath(rungs, _faded(shader, 0.35))
+      ..drawPath(back, _faded(shader, 0.6))
+      ..drawPath(front, _faded(shader, 1));
   }
 
   @override

@@ -70,7 +70,12 @@ void main() {
   }
 
   // These only go up and down, everything else also moves in its own way.
-  const upAndDown = {WaveStyle.bars, WaveStyle.pixels};
+  const upAndDown = {
+    WaveStyle.bars,
+    WaveStyle.pixels,
+    WaveStyle.towers,
+    WaveStyle.cascade,
+  };
   for (final style in WaveStyle.values) {
     testWidgets('${style.label} moves while the level stays the same', (
       tester,
@@ -148,21 +153,21 @@ void main() {
       await tester.tap(find.byTooltip('Ocean'));
       expect(controller.visualizer.palette, WavePalette.ocean);
       // Still open after picking a color, also reaches the last style.
-      await tester.ensureVisible(find.text('Mosaic'));
+      await tester.ensureVisible(find.text('Helix'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Mosaic'));
+      await tester.tap(find.text('Helix'));
       await tester.pumpAndSettle();
-      expect(controller.visualizer.style, WaveStyle.mosaic);
+      expect(controller.visualizer.style, WaveStyle.helix);
     });
   }
 
   test('look is saved, unknown names fall back to the defaults', () async {
     final store = SettingsStore.inMemory();
     VisualizerSettings(store)
-      ..style = WaveStyle.lava
+      ..style = WaveStyle.halftone
       ..palette = WavePalette.neon;
     final restored = VisualizerSettings(store);
-    expect(restored.style, WaveStyle.lava);
+    expect(restored.style, WaveStyle.halftone);
     expect(restored.palette, WavePalette.neon);
 
     await store.saveWave(style: 'gone', palette: 'gone');

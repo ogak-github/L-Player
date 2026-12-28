@@ -5,21 +5,17 @@ import 'settings_store.dart';
 /// Shapes the visualizer can draw. The names are saved, so don't rename them.
 enum WaveStyle {
   bars('Bars'),
-  pulse('Pulse'),
-  spikes('Spikes'),
-  echo('Echo'),
-  thorns('Thorns'),
-  harmonic('Harmonic'),
-  skyline('Skyline'),
-  ripples('Ripples'),
-  lava('Lava'),
   needles('Needles'),
-  buzz('Buzz'),
-  strings('Strings'),
-  tides('Tides'),
-  petals('Petals'),
   pixels('Pixels'),
-  mosaic('Mosaic');
+  mosaic('Mosaic'),
+  capsules('Capsules'),
+  reflection('Reflection'),
+  towers('Towers'),
+  cascade('Cascade'),
+  halftone('Halftone'),
+  chevrons('Chevrons'),
+  crystals('Crystals'),
+  helix('Helix');
 
   const WaveStyle(this.label);
 
